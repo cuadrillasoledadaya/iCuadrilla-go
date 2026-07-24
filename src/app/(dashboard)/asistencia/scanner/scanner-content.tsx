@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useUserRole } from '@/hooks/useUserRole';
 import { QrCode, RefreshCcw, Camera, ChevronLeft } from 'lucide-react';
+import { addToSyncQueue } from '@/lib/offline-utils';
 
 export default function ScannerContent() {
   const searchParams = useSearchParams();
@@ -149,19 +150,44 @@ export default function ScannerContent() {
       return;
     }
 
-    const { error: insertError } = await supabase.from('asistencias').insert([
-      {
-        costalero_id: costalero.id,
-        evento_id: eventoId,
-        estado: 'presente',
-        fecha: new Date().toISOString().split('T')[0],
-      },
-    ]);
+    // Sync queue payload (matches AttendancePayload in offline-utils.ts)
+    const actionPayload = {
+      costalero_id: costalero.id,
+      evento_id: eventoId,
+      estado: 'presente',
+      isDelete: false,
+    };
 
-    if (insertError) {
-      setMessage(`Error al registrar: ${insertError.message}`);
-    } else {
+    if (!navigator.onLine) {
+      addToSyncQueue({
+        type: 'attendance_update',
+        payload: actionPayload,
+      });
+      setMessage(`✓ ${costalero.nombre} ${costalero.apellidos} (pendiente de sincronizar)`);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const { error: insertError } = await supabase.from('asistencias').insert([
+        {
+          costalero_id: costalero.id,
+          evento_id: eventoId,
+          estado: 'presente',
+          fecha: new Date().toISOString().split('T')[0],
+        },
+      ]);
+
+      if (insertError) throw insertError;
+
       setMessage(`¡Asistencia: ${costalero.nombre} ${costalero.apellidos}!`);
+    } catch (error) {
+      console.error('Error al registrar asistencia:', error);
+      addToSyncQueue({
+        type: 'attendance_update',
+        payload: actionPayload,
+      });
+      setMessage(`✓ ${costalero.nombre} ${costalero.apellidos} (guardado, se sincronizará después)`);
     }
     setLoading(false);
   };

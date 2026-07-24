@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { PageHeader } from '@/components/ui/page-header';
 import { useToast } from '@/components/ui/toast';
+import { addToSyncQueue } from '@/lib/offline-utils';
 
 interface Costalero {
   id: string;
@@ -86,21 +87,43 @@ export default function PendientesPage() {
 
       const dbStatus = newStatus === 'justificado' ? 'justificada' : newStatus;
 
-      const { error } = await supabase.from('asistencias').upsert(
-        {
-          costalero_id: selectedCostalero.id,
-          evento_id: params.id,
-          estado: dbStatus,
-        },
-        {
-          onConflict: 'costalero_id,evento_id',
-        }
-      );
+      // Sync queue payload (matches AttendancePayload in offline-utils.ts)
+      const actionPayload = {
+        costalero_id: selectedCostalero.id,
+        evento_id: params.id as string,
+        estado: dbStatus,
+        isDelete: false,
+      };
 
-      if (error) {
+      if (!navigator.onLine) {
+        addToSyncQueue({
+          type: 'attendance_update',
+          payload: actionPayload,
+        });
+        toast.info('Sin conexión: registrado en cola, se sincronizará cuando vuelvas a tener señal.');
+        return;
+      }
+
+      try {
+        const { error } = await supabase.from('asistencias').upsert(
+          {
+            costalero_id: selectedCostalero.id,
+            evento_id: params.id,
+            estado: dbStatus,
+          },
+          {
+            onConflict: 'costalero_id,evento_id',
+          }
+        );
+
+        if (error) throw error;
+      } catch (error) {
         console.error('Error updating:', error);
-        toast.error('Error: ' + error.message);
-        window.location.reload();
+        addToSyncQueue({
+          type: 'attendance_update',
+          payload: actionPayload,
+        });
+        toast.info('No se pudo registrar ahora; lo guardamos para sincronizar después.');
       }
     }
   };

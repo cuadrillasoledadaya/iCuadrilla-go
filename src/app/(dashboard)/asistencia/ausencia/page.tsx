@@ -14,6 +14,18 @@ export default function ComunicarAusencia() {
     e.preventDefault();
     setLoading(true);
 
+    // NOTE: this is a self-absence (no evento_id). The existing sync queue
+    // only handles event-bound attendance_update. For now, ausencia requires
+    // connectivity. If we need offline self-absence later, we'll need to
+    // extend SyncAction with a self_absence type.
+    if (!navigator.onLine) {
+      setMessage(
+        'No se puede comunicar la ausencia sin conexión. Inténtalo más tarde cuando tengas señal.'
+      );
+      setLoading(false);
+      return;
+    }
+
     // Obtenemos el usuario actual
     const {
       data: { user },
@@ -37,20 +49,23 @@ export default function ComunicarAusencia() {
       return;
     }
 
-    const { error } = await supabase.from('asistencias').insert([
-      {
-        costalero_id: costalero.id,
-        estado: 'ausente',
-        motivo_ausencia: motivo,
-        fecha: new Date().toISOString().split('T')[0],
-      },
-    ]);
+    try {
+      const { error } = await supabase.from('asistencias').insert([
+        {
+          costalero_id: costalero.id,
+          estado: 'ausente',
+          motivo_ausencia: motivo,
+          fecha: new Date().toISOString().split('T')[0],
+        },
+      ]);
 
-    if (error) {
-      setMessage('Error al enviar la ausencia (puede que ya la hayas registrado hoy).');
-    } else {
+      if (error) throw error;
+
       setMessage('Ausencia comunicada correctamente al Capataz.');
       setMotivo('');
+    } catch (error) {
+      console.error('Error al enviar ausencia:', error);
+      setMessage('Error al enviar la ausencia (puede que ya la hayas registrado hoy).');
     }
     setLoading(false);
   };
