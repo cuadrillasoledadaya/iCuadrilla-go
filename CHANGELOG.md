@@ -1,5 +1,12 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.6.27 (24/07/2026) - Soporte offline en registro de asistencia
+
+- **Escáner de asistencia**: ahora respeta `navigator.onLine` antes de hacer el INSERT en `asistencias`. Si el capataz escanea un QR sin señal (caso típico en procesiones), el punch se encola con `addToSyncQueue({ type: 'attendance_update', payload })` y se sincroniza automáticamente cuando vuelve la conexión. Si el INSERT online falla por error de red, también cae en la cola como fallback. El usuario ve un mensaje `✓ Nombre Apellido (guardado, se sincronizará después)` para distinguir el éxito inmediato del diferido.
+- **Pendientes (evento)**: misma protección offline + se elimina el `window.location.reload()` que se disparaba ante cualquier error de DB (UX brutal que descartaba el estado optimista y obligaba a recargar la página). Ahora el error también cae en la cola de sincronización.
+- **Comunicar ausencia (self-absence)**: si el costalero está sin conexión al reportar su ausencia, se muestra un mensaje claro en lugar de hacer el INSERT. El sync queue actual no soporta self-absence (no hay `evento_id`), así que por ahora la ausencia requiere conectividad. Documentado en el código como follow-up para una extensión futura de `SyncAction`.
+- **Patrón de referencia**: `eventos/[id]/asistentes/page.tsx:103-166` y `eventos/[id]/trabajaderas/page.tsx:178-228` ya tenían el patrón. Estos 3 archivos ahora lo siguen.
+
 ## v1.6.26 (24/07/2026) - Atomic delete/swap via Postgres RPCs + score trigger en INSERT
 
 - **RPC `delete_event`**: elimina un evento de forma atómica capturando `temporada_id` y los `costalero_id`s afectados ANTES del DELETE (el trigger `update_costalero_score_on_asistencia` no puede recalcular después del CASCADE porque el registro del evento ya no existe), luego borra el evento y recalcula `puntuacion_total` para cada costalero afectado usando el helper `recalculate_costalero_score` existente. Todo en una transacción.
