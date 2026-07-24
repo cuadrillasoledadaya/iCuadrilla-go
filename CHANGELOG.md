@@ -1,5 +1,16 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.6.26 (24/07/2026) - Atomic delete/swap via Postgres RPCs + score trigger en INSERT
+
+- **RPC `delete_event`**: elimina un evento de forma atómica capturando `temporada_id` y los `costalero_id`s afectados ANTES del DELETE (el trigger `update_costalero_score_on_asistencia` no puede recalcular después del CASCADE porque el registro del evento ya no existe), luego borra el evento y recalcula `puntuacion_total` para cada costalero afectado usando el helper `recalculate_costalero_score` existente. Todo en una transacción.
+- **RPC `swap_iguala_slots`**: intercambio de costaleros entre dos slots de Iguala atómico — `SELECT FOR UPDATE` sobre ambas filas + un único `UPDATE` con `CASE` que intercambia los `costalero_id` preservando `posicion_label` y `suplemento` (que viven en la fila, no en el slot). Cubre el caso MOVE (slot destino vacío) y el SWAP (ambos ocupados), con guard `IS NOT DISTINCT FROM` para el caso degenerado de mismo costalero.
+- **CASCADE en todas las FKs a `eventos.id`**: la nueva migration `extend_cascade_to_all_evento_fks` introspecciona `pg_constraint` y recrea con `ON DELETE CASCADE` todas las FKs que apunten a `eventos.id`, no solo `asistencias`. Cubre `relevos`, `notificaciones` y futuras tablas.
+- **DELETE policy en `notificaciones`**: la policy `notificaciones_delete_admin` para `superadmin/capataz/auxiliar` desbloquea el CASCADE cuando un evento tiene notificaciones; sin esta policy, el `delete_event` fallaba por RLS.
+- **Trigger de reset de puntuación en `INSERT`**: la migration `extend_season_reset_to_insert` extiende el trigger `reset_scores_on_season_change` para que también dispare al crear (INSERT) una temporada activa, no solo al activarla via UPDATE. Antes, clonar perfil para una temporada nueva dejaba a todos los costaleros con el `puntuacion_total` de la temporada anterior.
+- **Puntuación: O(N²) → O(N+M)**: la página `/eventos/[id]/puntuacion` ya no recorre toda la matriz de asistencias por costalero; lee `costaleros.puntuacion_total` directamente de la DB (source of truth) y construye un único `Map<costaleroId, estado>` para el estado de asistencia del evento actual. Misma UI, mucho menos cómputo.
+- **Cliente**: `confirmDelete` ahora invoca `supabase.rpc('delete_event', ...)`; el swap de Iguala invoca `supabase.rpc('swap_iguala_slots', ...)`. `safeUpsertIguala` se conserva para el path de asignación simple.
+- **UX**: cuando no hay `muda` activa en el evento y el usuario intenta un swap, ahora también se limpia `selectedPos` (antes solo mostraba el toast y dejaba la barra de acción inferior colgada).
+
 ## v1.6.25 (16/07/2026) - Fix: 404 al visualizar archivos de repertorio
 
 - **Bug crítico**: el enlace "Abrir archivo" en la página de Repertorio usaba `archivo_path` crudo en el `href`, lo que el navegador interpretaba como una ruta interna de Next.js (`/repertorios/<uuid>/<archivo>.pdf`) y respondía con 404.
