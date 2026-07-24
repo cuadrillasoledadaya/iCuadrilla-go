@@ -18,18 +18,7 @@ interface Costalero {
   apodo?: string;
   trabajadera: number;
   puesto: string;
-}
-
-interface Asistencia {
-  evento_id: string;
-  costalero_id: string;
-  estado: 'presente' | 'ausente' | 'justificado' | 'justificada';
-}
-
-interface EventoTemporada {
-  id: string;
-  titulo: string;
-  fecha_inicio: string;
+  puntuacion_total: number | null;
 }
 
 interface ScoreEntry {
@@ -44,13 +33,6 @@ function getAttendancePoints(estado: string | null): number {
   if (estado === 'presente') return 1;
   if (estado === 'justificado' || estado === 'justificada') return 0.5;
   return 0;
-}
-
-function getAttendanceLabel(estado: string | null): string {
-  if (!estado) return 'Sin registro';
-  if (estado === 'presente') return 'Presente';
-  if (estado === 'justificado' || estado === 'justificada') return 'Justificado';
-  return 'Ausente';
 }
 
 export default function PuntuacionPage() {
@@ -92,64 +74,43 @@ export default function PuntuacionPage() {
           if (seasonData) setSeasonName(seasonData.nombre);
         }
 
-        // 3. Fetch all events in this season
-        const { data: seasonEvents, error: eventsError } = await supabase
-          .from('eventos')
-          .select('id, titulo, fecha_inicio')
-          .eq('temporada_id', eventData.temporada_id)
-          .order('fecha_inicio', { ascending: true });
-
-        if (eventsError) throw eventsError;
-
-        const allEvents: EventoTemporada[] = seasonEvents || [];
         const currentEventId = params.id as string;
 
-        // 4. Fetch all costaleros
+        // 3. Fetch all costaleros (cumulative score comes from
+        //    `puntuacion_total`, maintained by a DB trigger — the source of
+        //    truth that the iRelevos API exposes).
         const { data: costalerosData, error: costalerosError } = await supabase
           .from('costaleros')
-          .select('id, nombre, apellidos, apodo, trabajadera, puesto')
+          .select('id, nombre, apellidos, apodo, trabajadera, puesto, puntuacion_total')
           .eq('rol', 'costalero')
           .order('trabajadera', { ascending: true })
           .order('apellidos', { ascending: true });
 
         if (costalerosError) throw costalerosError;
 
-        // 5. Fetch all asistencias for all events in this season
-        const eventIds = allEvents.map((e) => e.id);
-        let allAsistencias: Asistencia[] = [];
+        // 4. Fetch only THIS event's attendance rows and build a single
+        //    O(1) lookup. No per-costalero scans, no per-season fetch.
+        const { data: eventAsistencias, error: eventAsistenciasError } = await supabase
+          .from('asistencias')
+          .select('costalero_id, estado')
+          .eq('evento_id', currentEventId);
 
-        if (eventIds.length > 0) {
-          const { data: asistenciasData, error: asistenciasError } = await supabase
-            .from('asistencias')
-            .select('evento_id, costalero_id, estado')
-            .in('evento_id', eventIds);
+        if (eventAsistenciasError) throw eventAsistenciasError;
 
-          if (asistenciasError) throw asistenciasError;
-          allAsistencias = asistenciasData || [];
-        }
+        const attendanceByCostalero = new Map<string, string>();
+        (eventAsistencias || []).forEach((a) => {
+          attendanceByCostalero.set(a.costalero_id, a.estado);
+        });
 
-        // 6. Calculate scores
+        // 5. Build entries: cumulative is read from `puntuacion_total`;
+        //    per-event status is the only thing derived here.
         const entries: ScoreEntry[] = (costalerosData || []).map((costalero) => {
-          // Find attendance for current event
-          const currentAttendance = allAsistencias.find(
-            (a) => a.evento_id === currentEventId && a.costalero_id === costalero.id
-          );
-          const eventScore = getAttendancePoints(currentAttendance?.estado || null);
-
-          // Calculate cumulative score across all events in season
-          const costaleroAsistencias = allAsistencias.filter(
-            (a) => a.costalero_id === costalero.id
-          );
-          const cumulativeScore = costaleroAsistencias.reduce(
-            (sum, a) => sum + getAttendancePoints(a.estado),
-            0
-          );
-
+          const status = attendanceByCostalero.get(costalero.id) || null;
           return {
             costalero,
-            eventScore,
-            cumulativeScore,
-            attendanceStatus: currentAttendance?.estado || null,
+            eventScore: getAttendancePoints(status),
+            cumulativeScore: Number(costalero.puntuacion_total ?? 0),
+            attendanceStatus: status,
           };
         });
 

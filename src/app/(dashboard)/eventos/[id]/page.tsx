@@ -209,11 +209,27 @@ export default function DetalleEvento() {
     const eventoId = evento.id;
     setShowDeleteDialog(false);
     setLoading(true);
-    await supabase.from('asistencias').delete().eq('evento_id', eventoId);
-    const { error } = await supabase.from('eventos').delete().eq('id', eventoId);
-    if (error) toast.error(error.message);
-    else router.push('/eventos');
-    setLoading(false);
+    try {
+      // The DB RPC `delete_event` does the delete + CASCADE + score recalc
+      // atomically in a single transaction (see
+      // supabase/migrations/20260724_rpc_delete_event.sql). The
+      // `recalculate_costalero_score` call inside the RPC fixes the
+      // stale-score bug where the AFTER DELETE trigger on `asistencias`
+      // looked up `temporada_id` from an already-deleted evento row.
+      const { error } = await supabase.rpc('delete_event', {
+        p_evento_id: eventoId,
+      });
+      if (error) throw error;
+      toast.success('Evento eliminado');
+      router.push('/eventos');
+    } catch (e: unknown) {
+      toast.error(
+        'Error al eliminar el evento: ' +
+          (e instanceof Error ? e.message : 'Error desconocido')
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   const actionButtons = [

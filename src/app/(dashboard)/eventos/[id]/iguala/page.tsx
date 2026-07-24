@@ -385,53 +385,50 @@ export default function GestionIguala() {
         return;
       }
 
-      setLoading(true);
-
-      const targetCostalero = getCostaleroAt(t, p);
-      const ops = [];
-
-      ops.push(
-        supabase.from('relevos').upsert(
-          {
-            evento_id: params.id,
-            trabajadera: t,
-            posicion: p,
-            costalero_id: sourceCostalero.id,
-            muda_id: mudaId,
-          },
-          { onConflict: 'evento_id,trabajadera,posicion,muda_id' }
-        )
-      );
-
-      if (targetCostalero) {
-        ops.push(
-          supabase.from('relevos').upsert(
-            {
-              evento_id: params.id,
-              trabajadera: selectedPos.t,
-              posicion: selectedPos.p,
-              costalero_id: targetCostalero.id,
-              muda_id: mudaId,
-            },
-            { onConflict: 'evento_id,trabajadera,posicion,muda_id' }
-          )
-        );
-      } else {
-        ops.push(
-          supabase
-            .from('relevos')
-            .delete()
-            .eq('evento_id', params.id)
-            .eq('trabajadera', selectedPos.t)
-            .eq('posicion', selectedPos.p)
-            .eq('muda_id', mudaId!)
-        );
+      // Without an active muda we cannot identify the row pair; bail out
+      // instead of firing a swap against a NULL muda_id. Also clear
+      // `selectedPos` if it's set so the bottom action bar (which only
+      // renders when `selectedPos` is truthy) does not stay visible after
+      // the error toast.
+      if (!mudaId) {
+        if (selectedPos) {
+          setSelectedPos(null);
+        }
+        toast.error('No hay muda activa para este evento');
+        return;
       }
 
-      await Promise.all(ops);
-      setSelectedPos(null);
-      await fetchIgualas();
-      setLoading(false);
+      setLoading(true);
+
+      // The DB RPC `swap_iguala_slots` handles the swap atomically: it
+      // SELECTs FOR UPDATE both rows, then either MOVES (target empty) or
+      // SWAPS (target occupied) the costalero_id while keeping each row's
+      // `posicion_label` and `suplemento`. See
+      // supabase/migrations/20260724_rpc_swap_iguala_slots.sql. Previously
+      // this was a Promise.all of two `safeUpsertIguala` calls in the
+      // client, which could leave the source duplicated in the target slot
+      // if the second op failed (no atomic rollback).
+      try {
+        const { error } = await supabase.rpc('swap_iguala_slots', {
+          p_evento_id: params.id,
+          p_source_trabajadera: selectedPos.t,
+          p_source_posicion: selectedPos.p,
+          p_target_trabajadera: t,
+          p_target_posicion: p,
+          p_muda_id: mudaId,
+        });
+        if (error) throw error;
+        toast.success('Costaleros intercambiados');
+        setSelectedPos(null);
+        await fetchIgualas();
+      } catch (e: unknown) {
+        toast.error(
+          'Error al intercambiar costaleros: ' +
+            (e instanceof Error ? e.message : 'Error desconocido')
+        );
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
