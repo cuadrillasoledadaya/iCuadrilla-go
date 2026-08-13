@@ -131,7 +131,7 @@ export function PageHeader({
             {eyebrow}
           </div>
         )}
-        <h1 className="text-2xl font-black tracking-tighter uppercase text-neutral-900 italic line-clamp-1">
+        <h1 className="text-2xl font-black tracking-tighter uppercase text-neutral-900 italic truncate leading-tight">
           {title}
         </h1>
         {subtitle && (

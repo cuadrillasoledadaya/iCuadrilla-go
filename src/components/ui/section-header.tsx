@@ -40,7 +40,7 @@ export function SectionHeader({
           )}
           <h2
             className={cn(
-              'font-black uppercase truncate',
+              'font-black uppercase truncate leading-tight',
               eyebrow
                 ? 'text-base tracking-tight text-neutral-900'
                 : 'text-sm tracking-widest text-neutral-400'

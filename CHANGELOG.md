@@ -1,5 +1,12 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.6.28 (13/08/2026) - Fix visual: títulos con mayúsculas se cortaban por arriba
+
+- **PageHeader (variant centered)**: el `<h1>` combinaba `font-black italic uppercase` con `line-clamp-1`. La utility `line-clamp-1` aplica `display: -webkit-box` + `overflow: hidden`, y los glifos en peso 900 italic mayúscula excedían la línea box, recortando el tope de las letras (visible en "HOLA PROYECTOSZIPI" del dashboard y "TABLÓN DE ANUNCIOS" en /anuncios).
+- **Fix**: `line-clamp-1` → `truncate` (que no usa el hack de `-webkit-box`) + `leading-tight` para dar respiración a la línea. El comportamiento visible para títulos cortos es idéntico; para títulos largos ahora muestra `…` en vez de cortar sin indicador.
+- **SectionHeader (`<h2>`)**: agregado `leading-tight` por la misma combinación `font-black uppercase` + `overflow: hidden` (síntoma más leve pero presente en "PRÓXIMOS EVENTOS", "AVISOS RECIENTES" y "ESTADÍSTICAS").
+- **Tests**: page-header.test.tsx y section-header.test.tsx siguen pasando (25/25).
+
 ## v1.6.27 (24/07/2026) - Soporte offline en registro de asistencia
 
 - **Escáner de asistencia**: ahora respeta `navigator.onLine` antes de hacer el INSERT en `asistencias`. Si el capataz escanea un QR sin señal (caso típico en procesiones), el punch se encola con `addToSyncQueue({ type: 'attendance_update', payload })` y se sincroniza automáticamente cuando vuelve la conexión. Si el INSERT online falla por error de red, también cae en la cola como fallback. El usuario ve un mensaje `✓ Nombre Apellido (guardado, se sincronizará después)` para distinguir el éxito inmediato del diferido.
