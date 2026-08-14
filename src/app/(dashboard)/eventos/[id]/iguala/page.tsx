@@ -570,7 +570,7 @@ export default function GestionIguala() {
             <div key={t} className="space-y-4">
               <div className="flex items-center gap-3 px-2">
                 <div className="h-px flex-1 bg-gradient-to-r from-transparent via-neutral-200 to-transparent" />
-                <h2 className="text-lg font-black text-neutral-900 uppercase tracking-tighter italic">
+                <h2 className="text-lg font-black text-neutral-900 uppercase tracking-tight">
                   TRABAJADERA {t} <span className="text-neutral-400 text-sm">({count})</span>
                 </h2>
                 <div className="h-px flex-1 bg-gradient-to-r from-transparent via-neutral-200 to-transparent" />
@@ -684,7 +684,7 @@ export default function GestionIguala() {
           >
             <div className="text-center space-y-2">
               <div className="w-16 h-1 w-12 bg-neutral-100 rounded-full mx-auto mb-4" />
-              <h3 className="text-2xl font-black text-neutral-900 uppercase tracking-tight italic">
+              <h3 className="text-2xl font-black text-neutral-900 uppercase tracking-tight leading-snug">
                 {selectedPos && getCostaleroAt(selectedPos.t, selectedPos.p)
                   ? 'Cambiar Costalero'
                   : 'Asignar Costalero'}

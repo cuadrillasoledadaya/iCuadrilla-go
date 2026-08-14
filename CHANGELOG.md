@@ -1,5 +1,18 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.6.29 (14/08/2026) - Fix visual: barrido completo del clipping en títulos mayúscula peso 900
+
+- **PageHeader (`<h1>` centered)**: el fix de v1.6.28 sólo cambió `line-clamp-1 → truncate` en este componente, pero no atacó la causa raíz. La combinación `font-black italic tracking-tighter leading-tight` + `truncate`/`overflow: hidden` seguía cortando el tope de los glyphs en Inter. Sacamos `italic` (era el principal amplificador en Inter) y subimos `leading-tight` → `leading-snug` (1.25 → 1.375) para dar respiración sin perder densidad.
+- **PageHeader (sticky y left)**: agregado `leading-snug` en los `<h1>` de estas dos variantes (les faltaba, también clipeaban en títulos largos).
+- **SectionHeader (`<h2>`)**: `leading-tight` → `leading-snug` por consistencia con el fix de PageHeader.
+- **Dashboard (carrusel, `<h3>` línea 401)**: tenía `leading-none` (line-height 1.0) con `font-black uppercase line-clamp-2` — era el peor caso del barrido. Subido a `leading-tight`. Se nota especialmente en títulos largos como "PROCESIÓN EXTRAORDINARIA".
+- **`eventos/[id]/page.tsx:384` (`<h2>` text-4xl)**: el titular grande de cada evento tenía `tracking-tighter` (sin leading), recortaba los acentos de las mayúsculas. Cambiado a `tracking-tight` + `leading-snug`.
+- **`eventos/[id]/mediciones/page.tsx:231` (`<h1>`)**: `line-clamp-1` → `truncate` + `leading-snug`. Consistente con el patrón del resto de headings.
+- **`eventos/[id]/iguala/page.tsx:573`, `trabajaderas/page.tsx:302`, `puntuacion/page.tsx:228`, `repertorio/page.tsx:299`**: todos tenían `tracking-tighter italic`. Bajamos a `tracking-tight` para que los glyphs respiren. Mantenemos el tamaño/peso/color.
+- **`eventos/[id]/iguala/page.tsx:687`**: `<h3>` dentro de un contenedor con `overflow-hidden` — agregado `leading-snug` para que los glyphs no se recorten al pasar por encima del box.
+- **Patrón aplicado**: cualquier `<hN>` con `font-black uppercase` + `truncate`/`line-clamp`/`overflow-hidden` en el dashboard ahora tiene `leading-snug` y, donde tenía, `tracking-tight` en vez de `tracking-tighter`. Esto cubre el síntoma sin tocar peso/color/tamaño — el estilo "tipo cartel" se conserva.
+- **Tests**: page-header.test.tsx y section-header.test.tsx siguen pasando (no testean clases específicas, sólo estructura y handlers).
+
 ## v1.6.28 (13/08/2026) - Fix visual: títulos con mayúsculas se cortaban por arriba
 
 - **PageHeader (variant centered)**: el `<h1>` combinaba `font-black italic uppercase` con `line-clamp-1`. La utility `line-clamp-1` aplica `display: -webkit-box` + `overflow: hidden`, y los glifos en peso 900 italic mayúscula excedían la línea box, recortando el tope de las letras (visible en "HOLA PROYECTOSZIPI" del dashboard y "TABLÓN DE ANUNCIOS" en /anuncios).

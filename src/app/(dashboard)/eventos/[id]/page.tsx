@@ -381,7 +381,7 @@ export default function DetalleEvento() {
           )}
           {evento.estado.replace('-', ' ')}
         </Badge>
-        <h2 className="text-4xl font-black text-neutral-900 uppercase tracking-tighter px-6">
+        <h2 className="text-4xl font-black text-neutral-900 uppercase tracking-tight leading-snug px-6">
           {evento.titulo}
         </h2>
         <p className="text-neutral-600 font-bold capitalize text-sm">

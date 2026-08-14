@@ -225,7 +225,7 @@ export default function PuntuacionPage() {
 
           return (
             <div key={t}>
-              <h3 className="text-sm font-black text-neutral-900 uppercase tracking-tighter italic mb-2">
+              <h3 className="text-sm font-black text-neutral-900 uppercase tracking-tight mb-2">
                 Trabajadera {t}
               </h3>
               <div className="space-y-2">

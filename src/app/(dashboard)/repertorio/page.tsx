@@ -296,7 +296,7 @@ export default function RepertorioPage() {
           >
             <div className="flex justify-between items-center pr-2">
               <div className="space-y-1">
-                <h3 className="text-2xl font-black text-neutral-900 uppercase tracking-tighter italic">
+                <h3 className="text-2xl font-black text-neutral-900 uppercase tracking-tight">
                   Subir Repertorio
                 </h3>
                 <p className="text-[10px] text-neutral-400 font-black uppercase tracking-[0.2em]">

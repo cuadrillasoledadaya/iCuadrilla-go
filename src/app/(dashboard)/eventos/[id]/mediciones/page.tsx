@@ -228,7 +228,7 @@ export default function MedicionesPage() {
           <ArrowLeft size={20} className="text-neutral-600" />
         </button>
         <div className="text-center">
-          <h1 className="text-lg font-black uppercase tracking-tight text-neutral-900 line-clamp-1">
+          <h1 className="text-lg font-black uppercase tracking-tight text-neutral-900 truncate leading-snug">
             Mediciones
           </h1>
           <p className="text-xs font-bold text-primary truncate">{eventTitle}</p>

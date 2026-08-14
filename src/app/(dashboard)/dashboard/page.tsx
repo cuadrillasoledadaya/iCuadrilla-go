@@ -398,7 +398,7 @@ export default function DashboardPage() {
                 >
                   <div className="flex justify-between items-start gap-4">
                     <div className="space-y-1 flex-1">
-                      <h3 className="text-xl font-black text-neutral-900 uppercase tracking-tight leading-none line-clamp-2">
+                      <h3 className="text-xl font-black text-neutral-900 uppercase tracking-tight leading-tight line-clamp-2">
                         {evento.titulo}
                       </h3>
                     </div>

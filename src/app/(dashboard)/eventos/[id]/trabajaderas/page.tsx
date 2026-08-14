@@ -299,7 +299,7 @@ export default function TrabajaderasAsistencia() {
             <div key={t} className="space-y-5">
               <div className="flex justify-between items-end px-2">
                 <div className="space-y-1">
-                  <h2 className="text-xl font-black text-primary uppercase tracking-tighter italic">
+                  <h2 className="text-xl font-black text-primary uppercase tracking-tight">
                     TRABAJADERA {t}
                   </h2>
                   <p className="text-[10px] text-neutral-400 font-black tracking-widest uppercase">

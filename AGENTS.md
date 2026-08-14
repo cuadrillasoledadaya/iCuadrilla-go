@@ -10,7 +10,7 @@ Guía compacta para agentes de IA que trabajan en este proyecto. Cada sección r
 |----------|-------|
 | Nombre | iCuadrilla PWA |
 | Stack | Next.js 14.2.35, React 18.3.1, TypeScript, Tailwind CSS, Supabase, Radix UI |
-| Versión | `MAJOR.MINOR.PATCH` (actual `1.6.15`) |
+| Versión | `MAJOR.MINOR.PATCH` (actual `1.6.29`) |
 | Package manager | **npm** (no yarn, no pnpm) |
 
 ---
@@ -19,7 +19,7 @@ Guía compacta para agentes de IA que trabajan en este proyecto. Cada sección r
 
 ```bash
 npx tsc --noEmit   # Cero errores de tipo
-npm test            # Todos los tests pasan
+npm test            # Todos los tests pasan (jest 30+: usa --testPathPatterns, no --testPathPattern)
 npm run build       # Build production exitoso
 ```
 
