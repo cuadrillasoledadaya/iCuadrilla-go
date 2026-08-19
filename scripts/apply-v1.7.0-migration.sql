@@ -196,7 +196,6 @@ BEGIN
             );
         EXCEPTION
             WHEN duplicate_object THEN NULL;
-            WHEN duplicate_constraint THEN NULL;
         END;
     END LOOP;
 END
