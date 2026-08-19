@@ -89,6 +89,12 @@ $$;
 -- 2b. Re-crear con CASCADE. Usamos el nombre convencional
 --     `<tabla>_<columna>_fkey`. Si ya existía con CASCADE y se dropeó en el
 --     paso anterior, el EXCEPTION WHEN duplicate_object aísla el duplicado.
+--
+--     Filtramos por relkind IN ('r', 'p') para NO incluir índices únicos
+--     (que también tienen entradas en pg_attribute para sus columnas
+--     indexadas). Sin este filtro, ALTER TABLE intenta correr sobre
+--     `asistencias_costalero_id_evento_id_key` (unique index) y falla
+--     con "ADD CONSTRAINT cannot be performed on relation ... indexes".
 DO $$
 DECLARE
     fk_record RECORD;
@@ -102,7 +108,8 @@ BEGIN
          AND a.attnum > 0
          AND NOT a.attisdropped
         WHERE n.nspname = 'public'
-          AND a.attname LIKE '%costalero%id'
+          AND t.relkind IN ('r', 'p')
+          AND a.attname = 'costalero_id'
     LOOP
         BEGIN
             EXECUTE format(
