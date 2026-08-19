@@ -61,36 +61,59 @@ export function useUserRole() {
 
         setIsMaster(isMasterEmail);
 
-        // 2. Buscar en tabla costaleros
-        const { data: costaleroData, error } = await supabase
-          .from('costaleros')
-          .select('id, rol')
+        // 2. Resolver rol: prioriza `cargos` (staff) sobre `costaleros` (porters).
+        //    Antes del split v1.7.0, los roles capataz/auxiliar/superadmin vivían
+        //    en `costaleros.rol`. Ahora viven en su propia tabla `cargos`.
+        const { data: cargoData } = await supabase
+          .from('cargos')
+          .select('id, cargo')
           .eq('user_id', user.id)
-          .single();
+          .maybeSingle();
 
         if (!mounted) return;
 
         let currentRol = 'costalero';
+        let foundCostaleroRow = false;
 
-        if (costaleroData) {
-          setIsCostalero(true);
-          setCostaleroId(costaleroData.id);
-          currentRol = costaleroData.rol || 'costalero';
-
-          // Si es Master Email, forzamos el rol a superadmin visualmente
-          if (isMasterEmail) {
-            currentRol = 'superadmin';
-          }
-
-          setRol(currentRol);
-        } else {
+        if (cargoData) {
+          // El usuario es staff (capataz/auxiliar/superadmin)
           setIsCostalero(false);
-          setRol(null);
+          setCostaleroId(null);
+          currentRol = cargoData.cargo;
+        } else {
+          // No es staff: buscar en costaleros (porter)
+          const { data: costaleroData } = await supabase
+            .from('costaleros')
+            .select('id, rol')
+            .eq('user_id', user.id)
+            .maybeSingle();
+
+          if (!mounted) return;
+
+          if (costaleroData) {
+            foundCostaleroRow = true;
+            setIsCostalero(true);
+            setCostaleroId(costaleroData.id);
+            currentRol = costaleroData.rol || 'costalero';
+          } else {
+            setIsCostalero(false);
+            setCostaleroId(null);
+          }
         }
+
+        // Si es Master Email, forzamos el rol a superadmin visualmente
+        if (isMasterEmail) {
+          currentRol = 'superadmin';
+        }
+
+        setRol(currentRol);
 
         // 3. Determinar permisos de Admin
         const isEffectiveAdmin =
-          isMasterEmail || !costaleroData || currentRol === 'capataz' || currentRol === 'auxiliar';
+          isMasterEmail ||
+          !foundCostaleroRow ||
+          currentRol === 'capataz' ||
+          currentRol === 'auxiliar';
         setIsAdmin(isEffectiveAdmin);
 
         // 4. Configurar Flags de Permisos

@@ -88,18 +88,29 @@ export async function middleware(request: NextRequest) {
   const isAdminOrAuxiliarRoute = adminOrAuxiliarRoutes.some((route) => pathname.startsWith(route));
 
   if (user && (isAdminRoute || isAdminOrAuxiliarRoute)) {
-    // Verificar el rol del usuario en la base de datos
-    const { data: costaleroData } = await supabase
-      .from('costaleros')
-      .select('rol')
+    // Verificar el rol del usuario. v1.7.0: los roles de staff viven en
+    // `cargos`, los de porters en `costaleros`. Priorizamos cargos.
+    let userRole = 'costalero';
+    const { data: cargoData } = await supabase
+      .from('cargos')
+      .select('cargo')
       .eq('user_id', user.id)
-      .single();
+      .maybeSingle();
 
-    const userRole = costaleroData?.rol || 'costalero';
+    if (cargoData) {
+      userRole = cargoData.cargo;
+    } else {
+      const { data: costaleroData } = await supabase
+        .from('costaleros')
+        .select('rol')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      userRole = costaleroData?.rol || 'costalero';
+    }
+
     const masterEmail = process.env.MASTER_EMAIL?.trim().toLowerCase(); // fail closed: undefined when unset → isMaster = false
     const isMaster = user.email && user.email.trim().toLowerCase() === masterEmail;
-
-    // Debug logging removed for production — master check happens silently
 
     // Verificar permisos según el tipo de ruta
     if (isAdminRoute) {
