@@ -18,6 +18,7 @@ import {
   X,
   Lock,
   Music,
+  UserCog,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
@@ -131,7 +132,10 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
               { label: 'Exportar Datos', href: '/exportar', icon: Download },
               { label: 'Configurar Temporada', href: '/temporadas', icon: Settings },
               ...(canManageRoles
-                ? [{ label: 'Gestión de Roles', href: '/ajustes/roles', icon: Users }]
+                ? [
+                    { label: 'Gestión de Cargos', href: '/ajustes/roles', icon: Users },
+                    { label: 'Nuevo Cargo', href: '/cargos/nuevo', icon: UserCog },
+                  ]
                 : []),
             ],
           },
