@@ -44,7 +44,7 @@ export function useCuadrilla(options: UseCuadrillaOptions = {}) {
     error,
     refetch,
   } = useFetch<Costalero>('costaleros', {
-    filters: { rol: 'costalero', estado: 'activo' },
+    filters: { estado: 'activo' },
     orders: [
       { column: 'trabajadera', ascending: true },
       { column: 'apellidos', ascending: true },

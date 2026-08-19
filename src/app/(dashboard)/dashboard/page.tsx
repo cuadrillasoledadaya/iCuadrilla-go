@@ -146,8 +146,7 @@ export default function DashboardPage() {
         // 1. Obtener cuadrilla
         const { count: total } = await supabase
           .from('costaleros')
-          .select('*', { count: 'exact', head: true })
-          .eq('rol', 'costalero');
+          .select('*', { count: 'exact', head: true });
 
         // 2. Check for anniversary
         await checkAnniversaryNotifications();

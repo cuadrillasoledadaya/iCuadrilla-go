@@ -46,7 +46,6 @@ export default function PendientesPage() {
         supabase
           .from('costaleros')
           .select('*')
-          .eq('rol', 'costalero')
           .order('trabajadera', { ascending: true })
           .order('apellidos', { ascending: true }),
         supabase.from('asistencias').select('*').eq('evento_id', params.id),

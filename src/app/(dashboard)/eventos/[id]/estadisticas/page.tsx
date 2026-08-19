@@ -68,8 +68,7 @@ function EstadisticasContent() {
       const [costalerosRes, asistenciasRes] = await Promise.all([
         supabase
           .from('costaleros')
-          .select('id, nombre, apellidos, apodo, puesto, trabajadera')
-          .eq('rol', 'costalero'),
+          .select('id, nombre, apellidos, apodo, puesto, trabajadera'),
         supabase.from('asistencias').select('estado, costalero_id').eq('evento_id', params.id),
       ]);
 

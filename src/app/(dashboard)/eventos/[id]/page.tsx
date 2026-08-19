@@ -103,8 +103,7 @@ export default function DetalleEvento() {
       const [costalerosRes, asistenciasRes] = await Promise.all([
         supabase
           .from('costaleros')
-          .select('id', { count: 'exact', head: true })
-          .eq('rol', 'costalero'),
+          .select('id', { count: 'exact', head: true }),
         supabase.from('asistencias').select('estado, costalero_id').eq('evento_id', params.id),
       ]);
 

@@ -62,7 +62,6 @@ export default function MedicionesPage() {
       const { data: costalerosData, error: costalerosError } = await supabase
         .from('costaleros')
         .select('id, nombre, apellidos, trabajadera, puesto')
-        .eq('rol', 'costalero')
         .order('trabajadera', { ascending: true })
         .order('puesto', { ascending: true }); // Then by puesto/height logic roughly
 

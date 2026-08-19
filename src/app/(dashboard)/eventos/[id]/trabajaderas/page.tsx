@@ -126,7 +126,6 @@ export default function TrabajaderasAsistencia() {
           supabase
             .from('costaleros')
             .select('*')
-            .eq('rol', 'costalero')
             .order('trabajadera')
             .order('apellidos'),
           supabase.from('asistencias').select('*').eq('evento_id', params.id),

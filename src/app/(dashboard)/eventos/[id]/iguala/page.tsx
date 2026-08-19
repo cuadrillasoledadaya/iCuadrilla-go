@@ -305,7 +305,7 @@ export default function GestionIguala() {
       }
 
       const [costalerosRes, asistenciasRes] = await Promise.all([
-        supabase.from('costaleros').select('*').eq('rol', 'costalero'),
+        supabase.from('costaleros').select('*'),
         supabase.from('asistencias').select('costalero_id, estado').eq('evento_id', params.id),
       ]);
 

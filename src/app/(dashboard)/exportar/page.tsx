@@ -65,7 +65,6 @@ export default function ExportarDatos() {
       const { data: costalerosData } = await supabase
         .from('costaleros')
         .select('*')
-        .eq('rol', 'costalero')
         .order('trabajadera')
         .order('apellidos');
 

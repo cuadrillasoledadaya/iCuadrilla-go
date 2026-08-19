@@ -82,7 +82,6 @@ export default function PuntuacionPage() {
         const { data: costalerosData, error: costalerosError } = await supabase
           .from('costaleros')
           .select('id, nombre, apellidos, apodo, trabajadera, puesto, puntuacion_total')
-          .eq('rol', 'costalero')
           .order('trabajadera', { ascending: true })
           .order('apellidos', { ascending: true });
 
