@@ -50,7 +50,7 @@ SELECT
   c.rol AS cargo,
   COALESCE(c.estado, 'activo') AS estado,
   COALESCE(c.created_at, now()) AS created_at,
-  COALESCE(c.updated_at, now()) AS updated_at
+  COALESCE(c.created_at, now()) AS updated_at
 FROM public.costaleros c
 WHERE c.rol IN ('capataz', 'auxiliar', 'superadmin')
 ON CONFLICT (id) DO NOTHING;
