@@ -7,7 +7,7 @@ export async function middleware(request: NextRequest) {
   // Si el middleware las procesara, un consumidor externo recibiría un 307 a
   // /login. El matcher ya las excluye; esta guarda evita que un cambio futuro
   // del matcher vuelva a romper la API.
-  if (request.nextUrl.pathname.startsWith('/api/')) {
+  if (request.nextUrl.pathname === '/api' || request.nextUrl.pathname.startsWith('/api/')) {
     return NextResponse.next();
   }
 
@@ -152,6 +152,6 @@ export const config = {
      * - favicon.ico (favicon file)
      * Feel free to modify this pattern to include more paths.
      */
-    '/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/((?!api/|api$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 };

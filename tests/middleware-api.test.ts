@@ -21,6 +21,13 @@ describe('middleware matcher', () => {
     expect(matcherMatches('/api')).toBe(false);
   });
 
+  it('no excluye por prefijo crudo: /apifoo sigue pasando por el middleware', () => {
+    // El token es `api/` + `api$`, no `api` a secas: si no, cualquier ruta
+    // hermana (`/apifoo`, `/apidocs`) quedaría fuera de la protección.
+    expect(matcherMatches('/apifoo')).toBe(true);
+    expect(matcherMatches('/apidocs')).toBe(true);
+  });
+
   it('sigue protegiendo las páginas del dashboard', () => {
     expect(matcherMatches('/dashboard')).toBe(true);
     expect(matcherMatches('/cuadrilla')).toBe(true);
