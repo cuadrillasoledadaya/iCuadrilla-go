@@ -17,8 +17,17 @@ PWA para gestión de costaleros, eventos y asistencias.
 NEXT_PUBLIC_SUPABASE_URL=tu-url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-key
 
+# API de exportación (server-only: nunca prefijar con NEXT_PUBLIC_)
+# La service role key salta RLS; solo la usa /api/costaleros desde el servidor.
+SUPABASE_SERVICE_ROLE_KEY=tu-service-role-key
+
+# Credenciales de API por aplicación consumidora: nombre=<sha256 hex>, separadas por coma
+# Generar el hash del token: node -e "console.log(require('crypto').createHash('sha256').update('MI_TOKEN').digest('hex'))"
+API_CLIENTS=irelevos=<sha256-de-su-token>,otra-app=<sha256-de-su-token>
+
 # Seguridad
 MASTER_EMAIL=usuario-maestro@ejemplo.com
+# Legacy: se mantiene como credencial válida (cliente "legacy") mientras se migra a API_CLIENTS
 API_SECRET_KEY=clave-segura-api
 ```
 
@@ -54,7 +63,19 @@ src/
 **Headers:**
 
 ```
-Authorization: Bearer API_SECRET_KEY
+Authorization: Bearer <token-de-la-aplicacion>
+```
+
+El token se valida contra `API_CLIENTS` (hash SHA-256, comparación timing-safe) o
+contra `API_SECRET_KEY` como cliente `legacy`. Sin credenciales configuradas la API
+responde 401: falla cerrado.
+
+**Ejemplo:**
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" \
+  https://tu-dominio.com/api/costaleros \
+  -o costaleros.json
 ```
 
 **Response (200):**
@@ -69,12 +90,41 @@ Authorization: Bearer API_SECRET_KEY
     "trabajadera": 3,
     "puesto": "Fijador Izq",
     "puesto_secundario": "Patero Der",
-    "email": "juan@ejemplo.com"
+    "email": "juan@ejemplo.com",
+    "puntuacion_total": 12.5
   }
 ]
 ```
 
-**Roles:** Solo usuarios activos (`estado: 'activo'`)
+La respuesta es un array plano (sin envoltorio) y no se cachea (`Cache-Control: no-store`).
+
+**Filtro:** Solo costaleros activos (`estado: 'activo'`).
+
+**Errores:**
+
+| Status | Cuándo                                                        |
+| ------ | ------------------------------------------------------------- |
+| `401`  | Falta la cabecera, el esquema no es `Bearer`, o el token no es válido |
+| `429`  | Se superó el límite de 100 req/min por IP o 60 req/min por credencial |
+| `500`  | Falta `SUPABASE_SERVICE_ROLE_KEY`/`NEXT_PUBLIC_SUPABASE_URL`, o falló la consulta |
+
+Un error de configuración o de base de datos **nunca** devuelve `200` con `[]`: ese era
+el defecto que hacía parecer exitosa una lectura bloqueada por RLS.
+
+### Sumar una aplicación consumidora
+
+1. Generar un token propio para esa aplicación (no reutilizar el de otra).
+2. Calcular su hash: `node -e "console.log(require('crypto').createHash('sha256').update('TOKEN').digest('hex'))"`.
+3. Agregar `nombre=<hash>` a `API_CLIENTS` y redesplegar. No hay que tocar código.
+4. Revocar = quitar su entrada y redesplegar.
+
+### Limitaciones conocidas
+
+- El rate limit vive en memoria del proceso: en serverless es best-effort por instancia,
+  no un límite global. Para un límite distribuido haría falta un store compartido.
+- `SUPABASE_SERVICE_ROLE_KEY` salta RLS. Por eso vive solo en el servidor y el acceso
+  está gateado por la credencial de API: **nunca** prefijar esa variable con `NEXT_PUBLIC_`
+  ni usarla en componentes de cliente.
 
 ## Despliegue
 
