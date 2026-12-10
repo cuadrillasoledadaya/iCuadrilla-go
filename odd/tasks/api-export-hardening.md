@@ -121,8 +121,34 @@ endpoint y de sus límites. Se reemplazó por un token aleatorio propio (`openss
 su SHA-256 en `API_CLIENTS` y se eliminó `API_SECRET_KEY`. Ningún secreto pasó por el chat:
 el token vive en `~/.icuadrilla-api-token` (modo 600) y en el gestor de contraseñas del humano.
 
-Queda pendiente por decisión del humano: configurar las dos variables en el hosting y rotar
-la secret key `api_export` en Supabase, porque su valor circuló como bearer token.
+Queda pendiente por decisión del humano: rotar la secret key `api_export` en Supabase, porque su
+valor circuló como bearer token. Ya es seguro hacerlo: se confirmó que iRelevos consume este
+endpoint y no la base directa.
+
+### L7 — despliegue y verificación en producción
+
+`fix/api-export-hardening` → merge a `main` (`53bd802..eef4ba9`) → deploy de Vercel. Producción
+`https://icuadrilla-go.vercel.app`:
+
+```
+sin token       -> 401 JSON
+ token inválido -> 401 JSON
+ token válido   -> 200 · 38 costaleros · 9 campos · Cache-Control: no-store
+```
+
+**iRelevos no usaba esta API.** Su `src/app/api/import-costaleros/route.ts` leía
+`ICUADRILLA_API_URL` y `ICUADRILLA_API_TOKEN` y llamaba a PostgREST de Supabase con
+`?select=*` + header `apikey` — acceso directo a la base, por fuera de esta API y de sus
+límites. Apuntarlo acá no requiere tocar su código:
+
+- el `?select=*` lo ignora este endpoint (filtra y proyecta en el servidor);
+- el header `apikey` lo ignora (solo mira `Authorization`);
+- su filtro `estado !== 'baja'` deja pasar todo, porque la API ya devuelve solo activos.
+
+Verificado en vivo con sesión real en `https://i-relevos.vercel.app`: la previsualización de
+importación mostró **0 nuevos · 38 a actualizar** con los 38 nombres, emails y trabajaderas
+leídos desde este endpoint. No se confirmó la importación: eso escribe en el censo y es
+decisión del humano.
 
 ### L5 — verificación independiente (gentle-ai-verify, riesgo item 2)
 
