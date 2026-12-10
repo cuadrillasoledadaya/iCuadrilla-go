@@ -99,10 +99,30 @@ real del endpoint, por eso el defecto no se detectó.
 Checks: `tsc --noEmit` limpio · `jest` 132/132 · `next build` exit 0 con `/api/costaleros`
 como ruta dinámica.
 
-**Límite honesto**: el entorno local no tiene `SUPABASE_SERVICE_ROLE_KEY`, así que no se
-pudo observar una respuesta `200` con filas reales. Lo que sí quedó probado es que la ruta
-llega al handler, que usa la service role key (test de integración con Supabase mockeado) y
-que sin la clave falla de forma explícita en vez de devolver `[]`.
+**Límite honesto (resuelto)**: el entorno local no tenía `SUPABASE_SERVICE_ROLE_KEY`, así que en
+su momento no se pudo observar una respuesta `200` con filas reales. Una vez configuradas
+`SUPABASE_SERVICE_ROLE_KEY` (secret key `sb_secret_…`) y `API_CLIENTS` en `.env.local`, la
+prueba end-to-end contra el dev server devolvió:
+
+```
+status      : 200
+content-type: application/json
+cache       : no-store
+respuesta   : array de 38 costaleros
+campos      : id, nombre, apellidos, apodo, trabajadera, puesto, puesto_secundario, email, puntuacion_total
+sin puntuacion_total: 0/38
+```
+
+**Hallazgo de credenciales**: el valor previo de `API_SECRET_KEY` era una copia corrupta
+(`tsb_secret_…`, con una `t` de más y el final cortado) de la secret key `api_export` de
+Supabase. Corregir la `t` no era la solución: habría hecho que el token entregado a iRelevos
+fuera la llave maestra de la base, habilitándole acceso directo a PostgREST por fuera de este
+endpoint y de sus límites. Se reemplazó por un token aleatorio propio (`openssl rand -hex 32`),
+su SHA-256 en `API_CLIENTS` y se eliminó `API_SECRET_KEY`. Ningún secreto pasó por el chat:
+el token vive en `~/.icuadrilla-api-token` (modo 600) y en el gestor de contraseñas del humano.
+
+Queda pendiente por decisión del humano: configurar las dos variables en el hosting y rotar
+la secret key `api_export` en Supabase, porque su valor circuló como bearer token.
 
 ### L5 — verificación independiente (gentle-ai-verify, riesgo item 2)
 
