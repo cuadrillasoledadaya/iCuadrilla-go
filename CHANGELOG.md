@@ -1,5 +1,18 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.7.3 (16/12/2026) - Fix real: el reset de puntuaciones rechazado por la base
+
+- **La v1.7.2 no alcanzaba.** El manejo de errores del cliente sirvió para destapar el mensaje real, que era otro:
+  ```
+  PATCH /temporadas?id=eq.<id> {"activa":true}
+  -> 400 {"code":"21000","message":"UPDATE requires a WHERE clause"}
+  ```
+- **Aislamiento** (reproducido con service role, o sea sin RLS de por medio): `GET` con filtro `id` → 200; `PATCH` con filtro que no toca `activa` → 200; `PATCH` con filtro que sí activa → 400. El filtro del cliente llega bien. Lo único que cambia al activar es que se dispara `trg_reset_scores_on_season_change`, cuyo cuerpo ejecutaba `UPDATE public.costaleros SET puntuacion_total = 0` **sin `WHERE`**. La base rechaza ese statement con SQLSTATE 21000 y el trigger arrastra todo el UPDATE de `temporadas`.
+- **Consecuencia visible**: el primer update (`activa: false` sobre todas) se aplicaba y el segundo se revertía, así que cada intento dejaba **todas** las temporadas inactivas. La activación nunca funcionó desde el día uno.
+- **Migración** (`supabase/migrations/20261211_fix_season_reset_where.sql`, reemplaza a la del 20261210): el reset ahora lleva `WHERE puntuacion_total IS DISTINCT FROM 0`, equivalente y además solo toca filas que lo necesitan. Mantiene `SECURITY DEFINER` con `search_path` fijo y el `TG_OP` para no tocar `OLD` en `INSERT`. Idempotente: se puede correr aunque la anterior no se haya aplicado.
+- **Descartado con evidencia**: no era RLS (el error se reproduce con service role), no era el rol del usuario, y `get_user_role()` no se toca.
+- **Recordatorio**: activar una temporada reinicia `puntuacion_total` de todos los costaleros a 0.
+
 ## v1.7.2 (16/12/2026) - Fix: activar una temporada no tenía efecto
 
 - **Síntoma**: en `/temporadas` las dos temporadas aparecían como "Finalizada" y activar cualquiera no producía ningún cambio visible. En la base las dos quedaban con `activa = false`.
