@@ -1,5 +1,15 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.7.2 (16/12/2026) - Fix: activar una temporada no tenía efecto
+
+- **Síntoma**: en `/temporadas` las dos temporadas aparecían como "Finalizada" y activar cualquiera no producía ningún cambio visible. En la base las dos quedaban con `activa = false`.
+- **Causa**: el handler hacía dos updates seguidos sin revisar el resultado. El primero (`activa: false` sobre todas) funcionaba; el segundo (`activa: true` sobre la elegida) se revertía completo. Ese es el único que dispara `trg_reset_scores_on_season_change`, cuyo cuerpo ejecuta `UPDATE costaleros SET puntuacion_total = 0`. La función **no** era `SECURITY DEFINER`, así que ese update interno corría con los permisos del usuario logueado y quedaba sujeto a RLS sobre `costaleros`; al fallar se revertía el statement entero. El cliente no mostraba nada porque no inspeccionaba el error: hacía `refetch()` y la lista se redibujaba idéntica.
+- **Bug latente adicional**: la función accedía a `OLD.activa` sin distinguir `INSERT`. En un `INSERT` el record `OLD` no está asignado y PL/pgSQL lanza excepción, así que crear una temporada con `activa: true` (flujo "clonar perfil") también fallaba.
+- **Migración** (`supabase/migrations/20261210_fix_season_activation.sql`): `reset_scores_on_season_change()` pasa a `SECURITY DEFINER` con `search_path` fijo, y decide con `TG_OP` antes de tocar `OLD`. La policy `temporadas_superadmin` queda con `WITH CHECK` explícito.
+- **Cliente** (`temporadas/page.tsx`): cada `update` revisa su `error` y lo muestra en un toast; solo hace `refetch()` cuando la escritura prosperó. Igual criterio en el update del flujo de clonado.
+- **`get_user_role()` no se modifica a propósito**: el superadmin se reconoce por el email del JWT y ya pasaba la policy. Hacerla leer `cargos` cambiaría permisos en todas las tablas y merece su propia decisión.
+- **Recordatorio de comportamiento**: activar una temporada reinicia `puntuacion_total` de todos los costaleros a 0, que es el reset diseñado para arrancar temporada.
+
 ## v1.7.1 (16/08/2026) - Fix crítico: `/api/costaleros` no era alcanzable y devolvía `[]`
 
 - **Síntoma**: `GET /api/costaleros` respondía `307 → /login` con token válido o sin él. Aun salteando el middleware, la consulta devolvía `200` con `[]`. La API de exportación para iRelevos estaba inoperativa desde su creación.

@@ -39,14 +39,29 @@ export default function GestionTemporadas() {
     setShowChangeSeasonDialog(false);
     setPendingSeasonId(null);
 
-    // Desactivar todas
-    await supabase
+    // Cada update se verifica: antes se ignoraba el resultado y un fallo de
+    // RLS o del trigger quedaba invisible (la pantalla se redibujaba igual).
+    const { error: deactivateError } = await supabase
       .from('temporadas')
       .update({ activa: false })
-      .neq('id', '00000000-0000-0000-0000-000000000000'); // Hack to update all rows if no restrictive policy
-    // Activar la seleccionada
-    await supabase.from('temporadas').update({ activa: true }).eq('id', id);
+      .neq('id', '00000000-0000-0000-0000-000000000000');
 
+    if (deactivateError) {
+      toast.error(`No se pudo desactivar la temporada actual: ${deactivateError.message}`);
+      return;
+    }
+
+    const { error: activateError } = await supabase
+      .from('temporadas')
+      .update({ activa: true })
+      .eq('id', id);
+
+    if (activateError) {
+      toast.error(`No se pudo activar la temporada: ${activateError.message}`);
+      return;
+    }
+
+    toast.success('Temporada activada. Las puntuaciones se reiniciaron.');
     refetch();
   };
 
@@ -65,10 +80,12 @@ export default function GestionTemporadas() {
         .single();
 
       // 2. Desactivar resto
-      await supabase
+      const { error: resetError } = await supabase
         .from('temporadas')
         .update({ activa: false })
         .neq('id', '00000000-0000-0000-0000-000000000000');
+
+      if (resetError) throw resetError;
 
       // 3. Crear nueva temporada
       const { data: newSeason, error: tempError } = await supabase
