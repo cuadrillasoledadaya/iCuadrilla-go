@@ -77,6 +77,29 @@ migración y se limpiaron las 9 filas con un DELETE acotado a la temporada activ
 
 > las puntuaciones deben entre temporadas arrancar siempre en  limpio ya que esa puntuacion se va rellenando con la asistencia a los eventos
 
+### L4 — cambios de comportamiento aceptados en el alta (T4)
+
+El alta de costalero ya no bloquea cuando no hay temporada activa. Antes lanzaba
+`'No hay una temporada activa para registrar el alta.'` y abortaba; ahora inserta solo la
+identidad, omite la fila de pertenencia y el movimiento de cuadrilla, y muestra el éxito
+normal. Costo conocido y comentado en el código: ese alta no aparecerá en el listado por
+temporada hasta que exista una temporada activa. Se eligió degradar en vez de bloquear para
+no romper el flujo existente.
+
+### L5 — correcciones de la fase 1 verificadas contra datos reales (commit `159b538`)
+
+- `altura` pasó de `integer` a `numeric(5,2)`: el backfill había redondeado tres valores
+  reales (1.65, 1.62, 1.63 → 2). Resincronizado: 47/47 coinciden con `costaleros`.
+- La policy de escritura acepta staff de `cargos`, no solo el email del superadmin. Sin eso,
+  capataz y auxiliar perdían un flujo que tenían antes de la fase 1.
+
+### L6 — T3/T4/T5/T6 implementadas (commit de código)
+
+Lecturas (`useCuadrilla`, ficha, `useUserRole`, `middleware`) y escrituras (editar, baja,
+alta) operan sobre `costalero_temporada` de la temporada activa, con espejo `TODO(phase2)`
+hacia `costaleros` para que las pantallas aún no migradas sigan coherentes. Clonado de
+temporada copia la pertenencia anterior con `puntuacion_total = 0`.
+
 ### L3 — estructura relevada (evidencia)
 
 ```

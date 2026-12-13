@@ -43,9 +43,39 @@ export default function FichaCostalero() {
 
   useEffect(() => {
     const fetchCostalero = async () => {
-      const { data } = await supabase.from('costaleros').select('*').eq('id', params.id).single();
+      // Identity row (costaleros). The legacy per-season columns are still
+      // present until phase 2 and are kept in sync by the TODO(phase2) mirrors
+      // below, so they double as the fallback when no membership row exists.
+      const { data: persona } = await supabase
+        .from('costaleros')
+        .select('*')
+        .eq('id', params.id)
+        .single();
 
-      if (data) setCostalero(data);
+      if (persona) {
+        // Per-season fields come from costalero_temporada of the ACTIVE season.
+        const { data: temporadaActiva } = await supabase
+          .from('temporadas')
+          .select('id')
+          .eq('activa', true)
+          .limit(1)
+          .maybeSingle();
+
+        let pertenencia: Record<string, unknown> | null = null;
+        if (temporadaActiva) {
+          const { data } = await supabase
+            .from('costalero_temporada')
+            .select(
+              'trabajadera, puesto, puesto_secundario, suplemento, altura, ano_ingreso, estado, rol, puntuacion_total'
+            )
+            .eq('costalero_id', params.id)
+            .eq('temporada_id', temporadaActiva.id)
+            .maybeSingle();
+          pertenencia = data;
+        }
+
+        setCostalero({ ...persona, ...(pertenencia ?? {}) });
+      }
       setLoading(false);
     };
     fetchCostalero();

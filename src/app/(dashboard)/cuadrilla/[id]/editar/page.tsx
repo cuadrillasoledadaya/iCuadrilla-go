@@ -35,6 +35,27 @@ const formSchema = z
     path: ['puesto_secundario'],
   });
 
+type ActiveTemporada = { id: string };
+
+/** Resolve the season with activa=true, or null when none is configured. */
+async function getActiveTemporada(): Promise<ActiveTemporada | null> {
+  const { data } = await supabase
+    .from('temporadas')
+    .select('id')
+    .eq('activa', true)
+    .limit(1)
+    .maybeSingle();
+  return data ?? null;
+}
+
+/** Extract a human message from a PostgrestError or a plain Error. */
+function errorDetail(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    return String((error as { message: unknown }).message);
+  }
+  return 'Error desconocido';
+}
+
 export default function EditarCostalero() {
   const params = useParams();
   const router = useRouter();
@@ -56,19 +77,49 @@ export default function EditarCostalero() {
 
   useEffect(() => {
     const fetchCostalero = async () => {
-      const { data } = await supabase.from('costaleros').select('*').eq('id', params.id).single();
+      // Identity fields (nombre/apellidos/apodo/email/telefono) always come
+      // from `costaleros`; per-season fields come from `costalero_temporada`
+      // of the ACTIVE season. The legacy per-season columns are still present
+      // until phase 2 and are kept in sync by the TODO(phase2) mirrors below,
+      // so they double as the fallback when no membership row exists.
+      const { data: persona } = await supabase
+        .from('costaleros')
+        .select('*')
+        .eq('id', params.id)
+        .single();
 
-      if (data) {
+      if (persona) {
+        const { data: temporadaActiva } = await supabase
+          .from('temporadas')
+          .select('id')
+          .eq('activa', true)
+          .limit(1)
+          .maybeSingle();
+
+        let pertenencia: Record<string, unknown> | null = null;
+        if (temporadaActiva) {
+          const { data } = await supabase
+            .from('costalero_temporada')
+            .select(
+              'trabajadera, puesto, puesto_secundario, suplemento, altura, ano_ingreso, estado, rol, puntuacion_total'
+            )
+            .eq('costalero_id', params.id)
+            .eq('temporada_id', temporadaActiva.id)
+            .maybeSingle();
+          pertenencia = data;
+        }
+
+        const merged = { ...persona, ...(pertenencia ?? {}) };
         reset({
-          ...data,
-          apodo: data.apodo || '',
-          altura: data.altura?.toString(),
-          trabajadera: data.trabajadera?.toString(),
-          suplemento: data.suplemento != null ? data.suplemento.toFixed(1) : '',
-          ano_ingreso: data.ano_ingreso?.toString(),
-          email: data.email || '',
-          telefono: data.telefono || '',
-          puesto_secundario: data.puesto_secundario || '',
+          ...merged,
+          apodo: merged.apodo || '',
+          altura: merged.altura?.toString(),
+          trabajadera: merged.trabajadera?.toString(),
+          suplemento: merged.suplemento != null ? Number(merged.suplemento).toFixed(1) : '',
+          ano_ingreso: merged.ano_ingreso?.toString(),
+          email: merged.email || '',
+          telefono: merged.telefono || '',
+          puesto_secundario: merged.puesto_secundario || '',
         });
       }
       setLoading(false);
@@ -80,26 +131,79 @@ export default function EditarCostalero() {
     setSaving(true);
     setMessage('');
 
-    const { error } = await supabase
-      .from('costaleros')
-      .update({
-        ...values,
-        apodo: values.apodo || null,
-        altura: values.altura ? parseFloat(values.altura) : null,
-        trabajadera: parseInt(values.trabajadera),
-        email: values.email ? values.email.toLowerCase() : null,
-        telefono: values.telefono || null,
-        suplemento: values.suplemento ? parseFloat(values.suplemento) : null,
-        ano_ingreso: values.ano_ingreso ? parseInt(values.ano_ingreso) : null,
-        puesto_secundario: values.puesto_secundario || null,
-      })
-      .eq('id', params.id);
+    try {
+      const temporadaActiva = await getActiveTemporada();
 
-    if (error) {
-      setMessage(`Error: ${error.message}`);
-    } else {
+      // Identity fields stay on `costaleros` (v1.7 split).
+      const { error: identityError } = await supabase
+        .from('costaleros')
+        .update({
+          nombre: values.nombre,
+          apellidos: values.apellidos,
+          apodo: values.apodo || null,
+          email: values.email ? values.email.toLowerCase() : null,
+          telefono: values.telefono || null,
+        })
+        .eq('id', params.id);
+
+      if (identityError) throw identityError;
+
+      const seasonFields = {
+        trabajadera: parseInt(values.trabajadera),
+        puesto: values.puesto,
+        puesto_secundario: values.puesto_secundario || null,
+        suplemento: values.suplemento ? parseFloat(values.suplemento) : null,
+        altura: values.altura ? parseFloat(values.altura) : null,
+        ano_ingreso: values.ano_ingreso ? parseInt(values.ano_ingreso) : null,
+        updated_at: new Date().toISOString(),
+      };
+
+      if (temporadaActiva) {
+        // Per-season fields belong to the ACTIVE season's membership row.
+        // Upsert: the backfill created one row per member per season, but an
+        // alta made before this code shipped may still lack it.
+        const { error: pertenenciaError } = await supabase
+          .from('costalero_temporada')
+          .upsert(
+            {
+              costalero_id: params.id as string,
+              temporada_id: temporadaActiva.id,
+              // estado/rol are NOT written here: the edit form does not expose
+              // them, and overwriting them would silently reactivate a baja
+              // (or reset a season role). They are owned by the alta/baja
+              // flows and the season clone.
+              ...seasonFields,
+            },
+            { onConflict: 'costalero_id,temporada_id' }
+          );
+
+        if (pertenenciaError) throw pertenenciaError;
+
+        // TODO(phase2): mirror per-season values onto `costaleros` so the
+        // screens not yet migrated (eventos, puntuación, iguala) keep showing
+        // coherent data. Remove together with the legacy columns.
+        const { error: mirrorError } = await supabase
+          .from('costaleros')
+          .update(seasonFields)
+          .eq('id', params.id);
+
+        if (mirrorError) throw mirrorError;
+      } else {
+        // TODO(phase2): no active season configured; writing the legacy
+        // columns is the only option left. Remove once membership is
+        // mandatory.
+        const { error: legacyError } = await supabase
+          .from('costaleros')
+          .update(seasonFields)
+          .eq('id', params.id);
+
+        if (legacyError) throw legacyError;
+      }
+
       setMessage('¡Datos actualizados con éxito!');
       setTimeout(() => router.push('/cuadrilla'), 1500);
+    } catch (error: unknown) {
+      setMessage(`Error: ${errorDetail(error)}`);
     }
     setSaving(false);
   };

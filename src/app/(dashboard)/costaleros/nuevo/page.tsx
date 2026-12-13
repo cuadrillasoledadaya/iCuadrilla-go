@@ -59,30 +59,42 @@ export default function AltaCostalero() {
     const qrCode = `${values.nombre.toLowerCase()}-${Math.random().toString(36).substring(7)}`;
 
     try {
-      // 1. Obtener temporada activa
+      // 1. Obtener temporada activa. Sin temporada activa el alta NO se
+      // bloquea: se inserta solo la identidad (campo por temporada en la fila
+      // legacy de `costaleros`, TODO(phase2) abajo) y se omite tanto la fila
+      // de `costalero_temporada` como el movimiento de alta, que necesitan un
+      // temporada_id. La pantalla muestra el modal de éxito igual que hoy.
       const { data: temporadaActiva } = await supabase
         .from('temporadas')
         .select('id')
         .eq('activa', true)
-        .single();
+        .limit(1)
+        .maybeSingle();
 
-      if (!temporadaActiva) throw new Error('No hay una temporada activa para registrar el alta.');
+      const seasonFields = {
+        trabajadera: parseInt(values.trabajadera),
+        puesto: values.puesto,
+        puesto_secundario: values.puesto_secundario || null,
+        suplemento: values.suplemento ? parseFloat(values.suplemento) : null,
+        altura: values.altura ? parseFloat(values.altura) : null,
+        ano_ingreso: values.ano_ingreso ? parseInt(values.ano_ingreso) : null,
+      };
 
-      // 2. Insertar costalero
+      // 2. TODO(phase2): identity insert + mirror of the per-season fields
+      // onto `costaleros`. The identity columns (nombre/apellidos/apodo/email/
+      // telefono/qr_code) stay for good; the per-season ones in this payload
+      // are only the mirror that keeps the screens not yet migrated (eventos,
+      // puntuación, iguala) coherent while membership is the real source.
       const { data: newCostalero, error: costError } = await supabase
         .from('costaleros')
         .insert([
           {
             ...values,
+            ...seasonFields,
             apodo: values.apodo || null,
-            altura: values.altura ? parseFloat(values.altura) : null,
-            trabajadera: parseInt(values.trabajadera),
             qr_code: qrCode,
             email: values.email ? values.email.toLowerCase() : null,
             telefono: values.telefono || null,
-            suplemento: values.suplemento ? parseFloat(values.suplemento) : null,
-            ano_ingreso: values.ano_ingreso ? parseInt(values.ano_ingreso) : null,
-            puesto_secundario: values.puesto_secundario || null,
             estado: 'activo',
           },
         ])
@@ -91,19 +103,41 @@ export default function AltaCostalero() {
 
       if (costError) throw costError;
 
-      // 3. Registrar movimiento de alta
-      const { error: moveError } = await supabase.from('movimientos_cuadrilla').insert([
-        {
-          costalero_id: newCostalero.id,
-          temporada_id: temporadaActiva.id,
-          tipo: 'alta',
-          motivo: 'Alta inicial en la cuadrilla',
-        },
-      ]);
+      if (temporadaActiva) {
+        // 3. Alta real en la temporada: pertenencia en `costalero_temporada`.
+        // estado='activo' y puntuacion_total=0 (S4: cada temporada arranca
+        // en limpio); rol explícito igual que el backfill de fase 1.
+        const { error: membershipError } = await supabase
+          .from('costalero_temporada')
+          .insert([
+            {
+              costalero_id: newCostalero.id,
+              temporada_id: temporadaActiva.id,
+              ...seasonFields,
+              estado: 'activo',
+              rol: 'costalero',
+              puntuacion_total: 0,
+              updated_at: new Date().toISOString(),
+            },
+          ]);
 
-      if (moveError) {
-        console.error('Error al registrar movimiento:', moveError);
-        toast.error('Error al registrar el movimiento de alta');
+        if (membershipError) throw membershipError;
+
+        // 4. Registrar movimiento de alta (needs the season id, so it lives
+        // inside the same guard).
+        const { error: moveError } = await supabase.from('movimientos_cuadrilla').insert([
+          {
+            costalero_id: newCostalero.id,
+            temporada_id: temporadaActiva.id,
+            tipo: 'alta',
+            motivo: 'Alta inicial en la cuadrilla',
+          },
+        ]);
+
+        if (moveError) {
+          console.error('Error al registrar movimiento:', moveError);
+          toast.error('Error al registrar el movimiento de alta');
+        }
       }
 
       setQrValue(qrCode);
