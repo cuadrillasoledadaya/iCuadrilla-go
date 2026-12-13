@@ -46,7 +46,7 @@ Migración en **dos fases** para no romper la app:
 
 | ID | Specs | Alcance | Commit |
 | --- | --- | --- | --- |
-| T1 | S1, S2, S5 | Migración fase 1: tabla nueva, backfill, índices y RLS | pendiente |
+| T1 | S1, S2, S5 | Migración fase 1: tabla nueva, backfill, índices y RLS | `1fe0e26` |
 | T2 | S6 | `/api/costaleros` expone `rol` de la pertenencia de la temporada | pendiente |
 | T3 | S1, S2 | Lecturas: `useCuadrilla`, `cuadrilla`, `useUserRole`, `middleware` | pendiente |
 | T4 | S2 | Escrituras: `cuadrilla/[id]`, `editar`, `baja`, `nuevo` | pendiente |
@@ -54,6 +54,18 @@ Migración en **dos fases** para no romper la app:
 | T6 | S3, S4 | Clonado de temporada: copia pertenencia con puntuación en 0 | pendiente |
 | T7 | S1 | Eventos, iguala, relevos y asistencias leen la pertenencia | pendiente |
 | T8 | S5 | Migración fase 2: quitar columnas viejas de `costaleros` | pendiente (post-deploy) |
+
+Estado del backfill tras T1 (verificado contra la base):
+
+```
+2025 / activo -> 31
+2025 / baja   -> 7
+2026 / activo -> 38
+```
+
+El primer intento dejó 2026 en 47 porque el backfill histórico no excluía la temporada
+activa y arrastraba 9 costaleros en baja con asistencias del año en curso. Se corrigió la
+migración y se limpiaron las 9 filas con un DELETE acotado a la temporada activa.
 
 ## Log
 
