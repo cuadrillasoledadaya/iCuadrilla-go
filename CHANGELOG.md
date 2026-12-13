@@ -1,5 +1,13 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.7.5 (16/12/2026) - Fix: `refetch()` servía el cache y la interfaz no se actualizaba
+
+- **Síntoma**: en `/temporadas` se pulsaba ACTIVAR, la base cambiaba, pero la pantalla seguía mostrando la temporada anterior como activa. Parecía un delay del servidor y era el cliente.
+- **Causa**: `useFetch` es cache-first y `refetch` era la misma función que la carga inicial, así que volvía a leer `localStorage` **antes** de ir a la red. Con el cache todavía dentro de su ventana de 5 minutos, devolvía el payload previo a la escritura y repintaba la pantalla con datos viejos. El `refetch()` posterior a la activación no tocaba la red nunca.
+- **Fix**: `fetchData` acepta un modo `force` que se salta la lectura de cache; `refetch` lo usa. La carga inicial sigue siendo cache-first (el comportamiento offline no cambia) y tras la respuesta fresca el cache se reescribe, así que no queda desactualizado.
+- **Alcance**: beneficia a toda pantalla que llame `refetch()` después de escribir: temporadas, eventos y cuadrilla.
+- `tsc` limpio, 157/157 tests.
+
 ## v1.7.4 (16/12/2026) - Preparación de la fase 2: sin espejos hacia `costaleros`
 
 - **Contexto**: la migración a costaleros por temporada dejó una tabla `costalero_temporada` y mantuvo las columnas viejas en `costaleros` con escrituras de espejo, para que la app siguiera funcionando durante la transición. Esta versión elimina esas escrituras, que es la condición para poder dropear las columnas.

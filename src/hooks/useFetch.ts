@@ -66,16 +66,21 @@ export function useFetch<T = unknown>(
   // Auto-generate cache key from table + filters when no custom key provided
   const cacheKey = customCacheKey ?? buildCacheKey(table, filters);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (force = false) => {
     setLoading(true);
 
-    // 1. Check cache (within maxAge)
-    const cached = getFromCache<T[]>(cacheKey, maxAgeMs);
-    if (cached) {
-      setData(cached);
-      setLoading(false);
-      setError(null);
-      return;
+    // 1. Check cache (within maxAge), unless a refetch explicitly skips it.
+    // `refetch` must bypass the cache: after a write, the cached payload is the
+    // pre-write state, so serving it repaints the screen with stale data for up
+    // to `maxAgeMs` even though the database already changed.
+    if (!force) {
+      const cached = getFromCache<T[]>(cacheKey, maxAgeMs);
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+        setError(null);
+        return;
+      }
     }
 
     try {
@@ -129,5 +134,8 @@ export function useFetch<T = unknown>(
     fetchData();
   }, [fetchData, ...dependencies]);
 
-  return { data, loading, error, refetch: fetchData };
+  // Manual refresh: always hits the network and refreshes the cache afterwards.
+  const refetch = useCallback(() => fetchData(true), [fetchData]);
+
+  return { data, loading, error, refetch };
 }
