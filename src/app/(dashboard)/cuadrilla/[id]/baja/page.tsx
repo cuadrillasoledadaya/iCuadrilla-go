@@ -60,7 +60,19 @@ export default function BajaCostalero() {
 
       if (moveError) throw moveError;
 
-      // 3. Actualizar estado del costalero
+      // 3. Dar de baja la pertenencia en la temporada activa (fuente real
+      //    desde la fase 1.5; la lista de cuadrilla filtra por esta fila).
+      const { error: pertenenciaError } = await supabase
+        .from('costalero_temporada')
+        .update({ estado: 'baja', updated_at: new Date().toISOString() })
+        .eq('costalero_id', params.id)
+        .eq('temporada_id', temporadaActiva.id);
+
+      if (pertenenciaError) throw pertenenciaError;
+
+      // TODO(phase2): mirror estado onto `costaleros` so the screens not yet
+      // migrated (eventos, puntuación, iguala) keep showing coherent data.
+      // Remove together with the legacy columns.
       const { error: updateError } = await supabase
         .from('costaleros')
         .update({ estado: 'baja' })

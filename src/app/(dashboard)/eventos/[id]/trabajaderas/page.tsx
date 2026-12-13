@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { saveToCache, getFromCache, addToSyncQueue } from '@/lib/offline-utils';
 import { Spinner } from '@/components/ui/spinner';
 import { PageHeader } from '@/components/ui/page-header';
+import { resolveEventTemporadaId, fetchSeasonMembers } from '../../_lib/temporada';
 
 interface Costalero {
   id: string;
@@ -121,31 +122,31 @@ export default function TrabajaderasAsistencia() {
           saveToCache(`event_${params.id}_titulo`, evento.titulo);
         }
 
-        // 2. Fetch Costaleros & Asistencias (Real Data con filtro evento_id)
-        const [costalerosRes, asistenciasRes] = await Promise.all([
-          supabase
-            .from('costaleros')
-            .select('*')
-            .order('trabajadera')
-            .order('apellidos'),
-          supabase.from('asistencias').select('*').eq('evento_id', params.id),
-        ]);
+        // 2. Membership of the EVENT's season & Asistencias (Real Data con
+        //    filtro evento_id). Past events keep showing the assignment that
+        //    season had instead of the current `costaleros` mirror.
+        const temporadaId = await resolveEventTemporadaId(evento?.temporada_id);
+        if (temporadaId) {
+          const [allCostaleros, asistenciasRes] = await Promise.all([
+            fetchSeasonMembers(temporadaId),
+            supabase.from('asistencias').select('*').eq('evento_id', params.id),
+          ]);
 
-        const allCostaleros = costalerosRes.data || [];
-        const allAsistencias = asistenciasRes.data || [];
+          const allAsistencias = asistenciasRes.data || [];
 
-        const fullCuadrilla = allCostaleros.map((c) => {
-          const asistencia = allAsistencias.find((a: { costalero_id: string }) => a.costalero_id === c.id);
-          return {
-            ...c,
-            estado: asistencia?.estado,
-            hora: asistencia?.hora,
-            asistencia_id: asistencia?.id,
-          };
-        }) as Costalero[];
+          const fullCuadrilla = allCostaleros.map((c) => {
+            const asistencia = allAsistencias.find((a: { costalero_id: string }) => a.costalero_id === c.id);
+            return {
+              ...c,
+              estado: asistencia?.estado,
+              hora: asistencia?.hora,
+              asistencia_id: asistencia?.id,
+            };
+          }) as Costalero[];
 
-        setCuadrilla(fullCuadrilla);
-        saveToCache(`event_${params.id}_cuadrilla`, fullCuadrilla);
+          setCuadrilla(fullCuadrilla);
+          saveToCache(`event_${params.id}_cuadrilla`, fullCuadrilla);
+        }
       } catch {
         // Error fetching data — using cache if available
       } finally {

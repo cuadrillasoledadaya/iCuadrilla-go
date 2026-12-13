@@ -32,6 +32,7 @@ import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { resolveEventTemporadaId } from '../_lib/temporada';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -100,10 +101,17 @@ export default function DetalleEvento() {
       }
       setEvento(eventData);
 
+      // The denominator is the membership count of the EVENT's season (not
+      // the active-season mirror on `costaleros`), so a past event reports
+      // that season's roster size.
+      const temporadaId = await resolveEventTemporadaId(eventData.temporada_id);
       const [costalerosRes, asistenciasRes] = await Promise.all([
-        supabase
-          .from('costaleros')
-          .select('id', { count: 'exact', head: true }),
+        temporadaId
+          ? supabase
+              .from('costalero_temporada')
+              .select('id', { count: 'exact', head: true })
+              .eq('temporada_id', temporadaId)
+          : Promise.resolve({ count: 0 }),
         supabase.from('asistencias').select('estado, costalero_id').eq('evento_id', params.id),
       ]);
 

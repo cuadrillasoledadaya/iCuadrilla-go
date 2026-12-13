@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { useUserRole } from '@/hooks/useUserRole';
 import { Spinner } from '@/components/ui/spinner';
 import { PageHeader } from '@/components/ui/page-header';
+import { resolveEventTemporadaId, fetchSeasonMembers } from '../../_lib/temporada';
 
 interface CostaleroInfo {
   id: string;
@@ -65,14 +66,17 @@ function EstadisticasContent() {
     if (eventData) {
       setEvento(eventData);
 
-      const [costalerosRes, asistenciasRes] = await Promise.all([
-        supabase
-          .from('costaleros')
-          .select('id, nombre, apellidos, apodo, puesto, trabajadera'),
+      // Membership of the EVENT's season (per-season fields) joined with this
+      // event's attendance; a past event reports the roster as it was then.
+      // No try/catch here (legacy queries never threw), so a failed
+      // membership read degrades to an empty roster instead of an unhandled
+      // rejection.
+      const temporadaId = await resolveEventTemporadaId(eventData.temporada_id);
+      const [costaleros, asistenciasRes] = await Promise.all([
+        temporadaId ? fetchSeasonMembers(temporadaId).catch(() => []) : Promise.resolve([]),
         supabase.from('asistencias').select('estado, costalero_id').eq('evento_id', params.id),
       ]);
 
-      const costaleros = costalerosRes.data || [];
       const asistencias = asistenciasRes.data || [];
 
       // Stats globales

@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { ErrorState } from '@/components/ui/error-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { cn, getDisplayName } from '@/lib/utils';
+import { resolveEventTemporadaId, fetchSeasonMembers } from '../../_lib/temporada';
 
 interface Costalero {
   id: string;
@@ -76,16 +77,12 @@ export default function PuntuacionPage() {
 
         const currentEventId = params.id as string;
 
-        // 3. Fetch all costaleros (cumulative score comes from
-        //    `puntuacion_total`, maintained by a DB trigger — the source of
-        //    truth that the iRelevos API exposes).
-        const { data: costalerosData, error: costalerosError } = await supabase
-          .from('costaleros')
-          .select('id, nombre, apellidos, apodo, trabajadera, puesto, puntuacion_total')
-          .order('trabajadera', { ascending: true })
-          .order('apellidos', { ascending: true });
-
-        if (costalerosError) throw costalerosError;
+        // 3. Membership of the EVENT's season joined to identity: trabajadera,
+        //    puesto and the cumulative score (`puntuacion_total`) are
+        //    per-season values, so a past event reports that season's roster
+        //    and score instead of the active-season mirror on `costaleros`.
+        const temporadaId = await resolveEventTemporadaId(eventData.temporada_id);
+        const members = temporadaId ? await fetchSeasonMembers(temporadaId) : [];
 
         // 4. Fetch only THIS event's attendance rows and build a single
         //    O(1) lookup. No per-costalero scans, no per-season fetch.
@@ -101,9 +98,9 @@ export default function PuntuacionPage() {
           attendanceByCostalero.set(a.costalero_id, a.estado);
         });
 
-        // 5. Build entries: cumulative is read from `puntuacion_total`;
-        //    per-event status is the only thing derived here.
-        const entries: ScoreEntry[] = (costalerosData || []).map((costalero) => {
+        // 5. Build entries: cumulative is read from the season's
+        //    `puntuacion_total`; per-event status is the only thing derived here.
+        const entries: ScoreEntry[] = members.map((costalero) => {
           const status = attendanceByCostalero.get(costalero.id) || null;
           return {
             costalero,

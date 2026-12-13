@@ -98,7 +98,10 @@ export async function middleware(request: NextRequest) {
 
   if (user && (isAdminRoute || isAdminOrAuxiliarRoute)) {
     // Verificar el rol del usuario. v1.7.0: los roles de staff viven en
-    // `cargos`, los de porters en `costaleros`. Priorizamos cargos.
+    // `cargos`, los de porters en la pertenencia de temporada. Priorizamos
+    // cargos. Fase 1.5: el rol del porter se lee de `costalero_temporada.rol`
+    // de la temporada ACTIVA, nunca de `costaleros.rol` (la BD lo congela a
+    // 'costalero' con un CHECK).
     let userRole = 'costalero';
     const { data: cargoData } = await supabase
       .from('cargos')
@@ -111,11 +114,29 @@ export async function middleware(request: NextRequest) {
     } else {
       const { data: costaleroData } = await supabase
         .from('costaleros')
-        .select('rol')
+        .select('id')
         .eq('user_id', user.id)
         .maybeSingle();
 
-      userRole = costaleroData?.rol || 'costalero';
+      if (costaleroData) {
+        const { data: temporadaActiva } = await supabase
+          .from('temporadas')
+          .select('id')
+          .eq('activa', true)
+          .limit(1)
+          .maybeSingle();
+
+        if (temporadaActiva) {
+          const { data: pertenencia } = await supabase
+            .from('costalero_temporada')
+            .select('rol')
+            .eq('costalero_id', costaleroData.id)
+            .eq('temporada_id', temporadaActiva.id)
+            .maybeSingle();
+
+          userRole = pertenencia?.rol || 'costalero';
+        }
+      }
     }
 
     const masterEmail = process.env.MASTER_EMAIL?.trim().toLowerCase(); // fail closed: undefined when unset → isMaster = false

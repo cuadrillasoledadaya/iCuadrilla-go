@@ -122,10 +122,48 @@ export default function GestionTemporadas() {
         }
       }
 
-      // B. Costaleros
-      // Los costaleros son una tabla global ("maestra") en este diseño, por lo que
-      // no requieren clonación. Permanecen disponibles para la nueva temporada automáticamente.
-      // Sus campos 'trabajadera' y 'puesto' son el estado actual.
+      // B. Pertenencia de costaleros (v1.7 fase 1.5, T6)
+      // La pertenencia vive en `costalero_temporada`: la nueva temporada nace
+      // como copia INDEPENDIENTE de la temporada previa (S3). Se copian
+      // trabajadera/puesto/puesto_secundario/suplemento/altura/ano_ingreso/rol/
+      // estado; la puntuación SIEMPRE arranca en 0 porque se rellena con la
+      // asistencia a los eventos de cada temporada (S4).
+      if (oldSeason) {
+        const { data: oldMembership, error: membershipReadError } = await supabase
+          .from('costalero_temporada')
+          .select(
+            'costalero_id, trabajadera, puesto, puesto_secundario, suplemento, altura, ano_ingreso, rol, estado'
+          )
+          .eq('temporada_id', oldSeason.id);
+
+        if (membershipReadError) {
+          console.error('Error leyendo la pertenencia anterior:', membershipReadError);
+          toast.error('Error al clonar la cuadrilla de la temporada anterior');
+        } else if (oldMembership && oldMembership.length > 0) {
+          const newMembershipRows = oldMembership.map((m) => ({
+            costalero_id: m.costalero_id,
+            temporada_id: newSeason.id,
+            trabajadera: m.trabajadera,
+            puesto: m.puesto,
+            puesto_secundario: m.puesto_secundario,
+            suplemento: m.suplemento,
+            altura: m.altura,
+            ano_ingreso: m.ano_ingreso,
+            rol: m.rol,
+            estado: m.estado,
+            puntuacion_total: 0,
+          }));
+
+          const { error: cloneError } = await supabase
+            .from('costalero_temporada')
+            .insert(newMembershipRows);
+
+          if (cloneError) {
+            console.error('Error clonando pertenencia:', cloneError);
+            toast.error('Error al clonar la cuadrilla de la temporada anterior');
+          }
+        }
+      }
 
       toast.success(
         `Temporada ${nuevaTemporada} creada y activada correctamente.\n\nDatos del palio migrados desde la temporada anterior.`

@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { PageHeader } from '@/components/ui/page-header';
 import { useToast } from '@/components/ui/toast';
 import { addToSyncQueue } from '@/lib/offline-utils';
+import { resolveEventTemporadaId, fetchSeasonMembers } from '../../_lib/temporada';
 
 interface Costalero {
   id: string;
@@ -41,17 +42,24 @@ export default function PendientesPage() {
       if (!eventData) return;
       setEvento(eventData);
 
-      // 2. Fetch Costaleros & Asistencias
-      const [costalerosRes, asistenciasRes] = await Promise.all([
-        supabase
-          .from('costaleros')
-          .select('*')
-          .order('trabajadera', { ascending: true })
-          .order('apellidos', { ascending: true }),
+      // 2. Membership of the EVENT's season & Asistencias. The season comes
+      //    from the event itself so a past event lists the roster as it was
+      //    that season, not the current `costaleros` mirror.
+      const temporadaId = await resolveEventTemporadaId(eventData.temporada_id);
+      if (!temporadaId) {
+        setPendientes([]);
+        setLoading(false);
+        return;
+      }
+
+      const [allCostaleros, asistenciasRes] = await Promise.all([
+        // The page has no try/catch (mirrors the legacy no-throw queries):
+        // a failed membership read degrades to an empty list instead of an
+        // unhandled rejection.
+        fetchSeasonMembers(temporadaId).catch(() => []),
         supabase.from('asistencias').select('*').eq('evento_id', params.id),
       ]);
 
-      const allCostaleros = costalerosRes.data || [];
       const allAsistencias = asistenciasRes.data || [];
 
       // 3. Filter Pendientes (NO tiene registro en asistencias)

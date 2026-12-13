@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { getDisplayName } from '@/lib/utils';
+import { getActiveTemporadaId } from '../eventos/_lib/temporada';
 
 interface Costalero {
   id: string;
@@ -20,18 +21,59 @@ export default function GestionRelevos() {
   const [costaleros, setCostaleros] = useState<Costalero[]>([]);
   const [selected, setSelected] = useState<Costalero | null>(null);
   const [loading, setLoading] = useState(true);
+  // This screen has no event context, so membership resolves to the ACTIVE
+  // season (same policy as the cuadrilla screens).
+  const [temporadaId, setTemporadaId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchCostaleros();
   }, []);
 
   const fetchCostaleros = async () => {
+    const seasonId = await getActiveTemporadaId();
+    setTemporadaId(seasonId);
+    if (!seasonId) {
+      setCostaleros([]);
+      setLoading(false);
+      return;
+    }
+
+    // Per-season fields (trabajadera, puesto) come from `costalero_temporada`;
+    // identity comes from `costaleros`. TODO(phase2): `posicion_trabajadera`
+    // has no membership column yet, so it still lives on `costaleros` and is
+    // read through the identity embed below.
     const { data } = await supabase
-      .from('costaleros')
-      .select('*')
-      .order('trabajadera')
-      .order('posicion_trabajadera');
-    if (data) setCostaleros(data);
+      .from('costalero_temporada')
+      .select('trabajadera, puesto, costaleros(id, nombre, apellidos, apodo, posicion_trabajadera)')
+      .eq('temporada_id', seasonId)
+      .order('trabajadera', { ascending: true })
+      .order('posicion_trabajadera', { ascending: true, foreignTable: 'costaleros' });
+
+    if (data) {
+      interface RelevosJoinRow {
+        trabajadera: number | null;
+        puesto: string | null;
+        costaleros: {
+          id: string;
+          nombre: string;
+          apellidos: string;
+          apodo: string | null;
+          posicion_trabajadera: number | null;
+        } | null;
+      }
+      const rows: Costalero[] = ((data as unknown as RelevosJoinRow[]) ?? [])
+        .filter((row) => row.costaleros !== null)
+        .map((row) => ({
+          id: row.costaleros!.id,
+          nombre: row.costaleros!.nombre,
+          apellidos: row.costaleros!.apellidos,
+          apodo: row.costaleros!.apodo ?? undefined,
+          trabajadera: row.trabajadera ?? 0,
+          puesto: row.puesto ?? '',
+          posicion_trabajadera: row.costaleros!.posicion_trabajadera ?? 0,
+        }));
+      setCostaleros(rows);
+    }
     setLoading(false);
   };
 
@@ -49,7 +91,31 @@ export default function GestionRelevos() {
     // Lógica de intercambio (Swap)
     setLoading(true);
 
-    // Actualización en paralelo en la DB
+    const now = new Date().toISOString();
+
+    // trabajadera is per-season: the swap writes the ACTIVE season's
+    // membership rows (upsert, same pattern as the cuadrilla edit: a member
+    // that somehow lacks a row gets one instead of silently losing the swap).
+    const membershipOps = temporadaId
+      ? [
+          supabase
+            .from('costalero_temporada')
+            .upsert(
+              { costalero_id: selected.id, temporada_id: temporadaId, trabajadera: c.trabajadera, updated_at: now },
+              { onConflict: 'costalero_id,temporada_id' }
+            ),
+          supabase
+            .from('costalero_temporada')
+            .upsert(
+              { costalero_id: c.id, temporada_id: temporadaId, trabajadera: selected.trabajadera, updated_at: now },
+              { onConflict: 'costalero_id,temporada_id' }
+            ),
+        ]
+      : [];
+
+    // TODO(phase2): `posicion_trabajadera` has no membership column, and the
+    // `costaleros` mirror keeps not-yet-migrated screens coherent. Remove the
+    // trabajadera mirror once the legacy columns are dropped.
     const update1 = supabase
       .from('costaleros')
       .update({
@@ -66,7 +132,7 @@ export default function GestionRelevos() {
       })
       .eq('id', c.id);
 
-    await Promise.all([update1, update2]);
+    await Promise.all([...membershipOps, update1, update2]);
 
     setSelected(null);
     await fetchCostaleros();

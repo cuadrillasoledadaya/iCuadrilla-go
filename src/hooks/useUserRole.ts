@@ -3,6 +3,32 @@ import { supabase } from '@/lib/supabase';
 import { checkIsMaster } from '@/app/actions';
 import type { User } from '@supabase/supabase-js';
 
+/**
+ * Role of a costalero in the ACTIVE season, read from `costalero_temporada`.
+ * Returns null when there is no active season or no membership row (the
+ * caller falls back to 'costalero'). Never reads `costaleros.rol`, which the
+ * database pins to 'costalero' by CHECK constraint.
+ */
+async function fetchActiveSeasonRol(costaleroId: string): Promise<string | null> {
+  const { data: temporadaActiva } = await supabase
+    .from('temporadas')
+    .select('id')
+    .eq('activa', true)
+    .limit(1)
+    .maybeSingle();
+
+  if (!temporadaActiva) return null;
+
+  const { data: pertenencia } = await supabase
+    .from('costalero_temporada')
+    .select('rol')
+    .eq('costalero_id', costaleroId)
+    .eq('temporada_id', temporadaActiva.id)
+    .maybeSingle();
+
+  return pertenencia?.rol ?? null;
+}
+
 export function useUserRole() {
   const [isCostalero, setIsCostalero] = useState<boolean | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
@@ -84,7 +110,7 @@ export function useUserRole() {
           // No es staff: buscar en costaleros (porter)
           const { data: costaleroData } = await supabase
             .from('costaleros')
-            .select('id, rol')
+            .select('id')
             .eq('user_id', user.id)
             .maybeSingle();
 
@@ -94,7 +120,12 @@ export function useUserRole() {
             foundCostaleroRow = true;
             setIsCostalero(true);
             setCostaleroId(costaleroData.id);
-            currentRol = costaleroData.rol || 'costalero';
+            // v1.7 phase 1.5: el rol real de la temporada vive en
+            // `costalero_temporada.rol` de la temporada ACTIVA. Nunca leer
+            // `costaleros.rol`: la BD lo congela a 'costalero' (CHECK).
+            const rol = await fetchActiveSeasonRol(costaleroData.id);
+            if (!mounted) return;
+            currentRol = rol || 'costalero';
           } else {
             setIsCostalero(false);
             setCostaleroId(null);
