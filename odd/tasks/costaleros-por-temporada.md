@@ -173,3 +173,54 @@ posicion_trabajadera: columna OK, 0/85 con valor (la legacy también estaba vac�
 
 **Pendiente antes de la fase 2**: `/relevos` sigue leyendo `posicion_trabajadera` desde
 `costaleros`. Esa lectura tiene que pasar a la pertenencia antes de dropear columnas.
+
+### L11 — verificación completa en producción (V1.7.3 desplegada)
+
+API contra `https://icuadrilla-go.vercel.app`, 10 de 10:
+
+```
+200 con token · 38 costaleros activos
+contrato: id, nombre, apellidos, apodo, trabajadera, puesto, puesto_secundario,
+          email, puntuacion_total, rol
+roles: {"costalero":38}
+?temporada=2025      -> 31 (los 7 en baja excluidos)
+?select=* ignorado   -> 38
+uuid inválido        -> 400 "El parámetro temporada no es un UUID válido."
+sin token / inválido -> 401
+/api/temporada-activa -> {"nombre":"2026","activa":true}
+```
+
+Datos por evento según su temporada, sin asistentes huérfanos:
+
+```
+2025 | Prueba 1 / Prueba 2       -> 38 miembros de 2025
+2026 | 4 ensayos                 -> 47 miembros de 2026
+asistentes sin membership en su temporada: 0
+```
+
+**Aislamiento probado en la UI**, con cambio controlado y reversión. Jacinto Jacinto tenía
+trabajadera 3 en las dos temporadas; se puso 5 solo en 2026 y se abrieron los dos eventos:
+
+```
+evento 2026 -> aparece bajo TRABAJADERA 5
+evento 2025 -> aparece bajo TRABAJADERA 3
+```
+
+Misma persona, mismo momento, dos asignaciones. Es exactamente lo que el modelo global hacía
+imposible.
+
+**Alta probada en la UI**: creó la identidad y la fila de pertenencia de 2026
+(`trabajadera 2`, `Patero Izq`, `estado activo`, `rol costalero`, `puntuacion_total 0`), y el
+costalero apareció en el listado bajo esa trabajadera. Registro de prueba borrado después
+(el CASCADE limpió su pertenencia).
+
+**Clonado de temporada probado en la UI**: al crear una temporada nueva se clonaron las 47
+pertenencias (38 activas + 9 en baja) con `puntuacion_total` en 0, conservando trabajadera,
+puesto y rol. La temporada de prueba se borró y 2026 se reactivó.
+
+Incidente durante la verificación: un `PATCH` de reversión eligió la primera fila con
+`trabajadera = 5` en lugar de la persona objetivo y cambió la de Victor Merca. Detectado en
+el acto, corregido por nombre y verificado: las 47 filas de 2026 coinciden con su ficha en
+`trabajadera`, `puesto` y `puesto_secundario` (0 diferencias).
+
+Estado final: 47 costaleros, 85 pertenencias (47 de 2026, 38 de 2025), 2026 activa.
