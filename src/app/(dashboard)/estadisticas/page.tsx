@@ -1,14 +1,6 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-
-interface CostaleroRow {
-  nombre: string;
-  apellidos: string;
-  trabajadera: number;
-  puesto: string;
-  altura?: string | null;
-}
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { FileDown, Table, Users, BarChart3 } from 'lucide-react';
@@ -16,17 +8,30 @@ import { useRouter } from 'next/navigation';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { PageHeader } from '@/components/ui/page-header';
+import {
+  getActiveTemporadaId,
+  fetchSeasonMembers,
+  type SeasonMember,
+} from '../eventos/_lib/temporada';
 
 export default function EstadisticasExport() {
-  const [data, setData] = useState<CostaleroRow[]>([]);
+  const [data, setData] = useState<SeasonMember[]>([]);
 
   useEffect(() => {
     fetchData();
   }, []);
 
   const fetchData = async () => {
-    const { data: costaleros } = await supabase.from('costaleros').select('*');
-    if (costaleros) setData(costaleros);
+    // No event context: the export lists the ACTIVE season's membership.
+    // Per-season fields (trabajadera, puesto, altura) come from
+    // `costalero_temporada`; identity from `costaleros`.
+    const temporadaId = await getActiveTemporadaId();
+    if (!temporadaId) {
+      setData([]);
+      return;
+    }
+    const members = await fetchSeasonMembers(temporadaId).catch(() => []);
+    setData(members);
   };
 
   const exportCSV = () => {

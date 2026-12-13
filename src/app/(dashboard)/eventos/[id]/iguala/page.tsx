@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/toast';
+import { resolveEventTemporadaId, fetchSeasonMembers } from '../../_lib/temporada';
 
 interface Costalero {
   id: string;
@@ -23,6 +24,15 @@ interface Costalero {
   suplemento?: number;
 }
 
+interface ReleveCostalero {
+  // Identity only: per-season fields (trabajadera/puesto/suplemento) are read
+  // from the event's membership instead of the `costaleros` mirror.
+  id: string;
+  nombre: string;
+  apellidos: string;
+  apodo?: string | null;
+}
+
 interface Iguala {
   id: string;
   trabajadera: number;
@@ -31,7 +41,7 @@ interface Iguala {
   muda_id: string;
   suplemento?: number;
   posicion_label?: string | null;
-  costalero?: Costalero;
+  costalero?: ReleveCostalero;
 }
 
 const TRABAJADERAS_COUNT = 7;
@@ -304,8 +314,18 @@ export default function GestionIguala() {
         setMudaId(mudaData.id);
       }
 
-      const [costalerosRes, asistenciasRes] = await Promise.all([
-        supabase.from('costaleros').select('*'),
+      // Resolve the EVENT's season first: the assignable roster and every
+      // per-season field come from that season's membership, so a past event
+      // shows the assignment that season had.
+      const { data: eventData } = await supabase
+        .from('eventos')
+        .select('temporada_id')
+        .eq('id', params.id)
+        .single();
+      const temporadaId = await resolveEventTemporadaId(eventData?.temporada_id);
+
+      const [members, asistenciasRes] = await Promise.all([
+        temporadaId ? fetchSeasonMembers(temporadaId) : Promise.resolve([]),
         supabase.from('asistencias').select('costalero_id, estado').eq('evento_id', params.id),
       ]);
 
@@ -314,18 +334,19 @@ export default function GestionIguala() {
         asistenciaMap.set(a.costalero_id, a.estado);
       });
 
-      const formattedCuadrilla = (costalerosRes.data || []).map((c) => {
+      const formattedCuadrilla = members.map((c) => {
         const estado = asistenciaMap.get(c.id);
+        const estadoAsistencia: Costalero['estadoAsistencia'] =
+          estado === 'presente'
+            ? 'presente'
+            : estado === 'ausente'
+              ? 'ausente'
+              : estado === 'justificado' || estado === 'justificada'
+                ? 'justificado'
+                : 'pendiente';
         return {
           ...c,
-          estadoAsistencia:
-            estado === 'presente'
-              ? 'presente'
-              : estado === 'ausente'
-                ? 'ausente'
-                : estado === 'justificado' || estado === 'justificada'
-                  ? 'justificado'
-                  : ('pendiente' as const),
+          estadoAsistencia,
         };
       });
       setCuadrilla(formattedCuadrilla);
@@ -341,7 +362,7 @@ export default function GestionIguala() {
     if (!mudaId) return;
     const { data } = await supabase
       .from('relevos')
-      .select('*, costalero:costaleros(*)')
+      .select('*, costalero:costaleros(id, nombre, apellidos, apodo)')
       .eq('evento_id', params.id)
       .eq('muda_id', mudaId);
     setIgualas(data || []);
@@ -362,10 +383,19 @@ export default function GestionIguala() {
   const getCostaleroAt = (t: number, p: number) => {
     const iguala = igualas.find((r) => r.trabajadera === t && r.posicion === p);
     if (!iguala?.costalero) return null;
-    const cuadrillaData = cuadrilla.find((c) => c.id === iguala.costalero_id);
+    // Season fields come from the membership rows loaded for this event's
+    // season; the embedded identity is only a fallback for members that
+    // somehow lack a membership row.
+    const member = cuadrilla.find((c) => c.id === iguala.costalero_id);
+    if (member) return member;
     return {
-      ...iguala.costalero,
-      estadoAsistencia: cuadrillaData?.estadoAsistencia || 'pendiente',
+      id: iguala.costalero.id,
+      nombre: iguala.costalero.nombre,
+      apellidos: iguala.costalero.apellidos,
+      apodo: iguala.costalero.apodo ?? undefined,
+      trabajadera: 0,
+      puesto: '',
+      estadoAsistencia: 'pendiente' as const,
     };
   };
 

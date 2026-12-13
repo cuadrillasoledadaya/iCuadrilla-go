@@ -10,6 +10,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { ErrorState } from '@/components/ui/error-state';
 import { useToast } from '@/components/ui/toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { resolveEventTemporadaId, fetchSeasonMembers } from '../../_lib/temporada';
 
 interface Costalero {
   id: string;
@@ -49,31 +50,28 @@ export default function MedicionesPage() {
     setLoading(true);
     setError(null);
     try {
-      // 1. Fetch Event Info
+      // 1. Fetch Event Info (and its season: mediciones list the roster the
+      //    EVENT's season had, never the current `costaleros` mirror)
       const { data: eventData, error: eventError } = await supabase
         .from('eventos')
-        .select('titulo')
+        .select('titulo, temporada_id')
         .eq('id', params.id)
         .single();
       if (eventError) throw eventError;
       if (eventData) setEventTitle(eventData.titulo);
 
-      // 2. Fetch Active Costaleros
-      const { data: costalerosData, error: costalerosError } = await supabase
-        .from('costaleros')
-        .select('id, nombre, apellidos, trabajadera, puesto')
-        .order('trabajadera', { ascending: true })
-        .order('puesto', { ascending: true }); // Then by puesto/height logic roughly
-
-      if (costalerosError) throw costalerosError;
-
-      if (costalerosData) {
+      // 2. Membership of the event's season
+      const temporadaId = await resolveEventTemporadaId(eventData?.temporada_id);
+      if (temporadaId) {
+        const members = await fetchSeasonMembers(temporadaId);
         // Secondary sort by surnames just in case
-        const sorted = costalerosData.sort((a, b) => {
+        const sorted = members.sort((a, b) => {
           if (a.trabajadera !== b.trabajadera) return a.trabajadera - b.trabajadera;
           return a.apellidos.localeCompare(b.apellidos);
         });
         setCostaleros(sorted);
+      } else {
+        setCostaleros([]);
       }
 
       // 3. Fetch Existing Measurements

@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { saveToCache, getFromCache, addToSyncQueue } from '@/lib/offline-utils';
 import { Spinner } from '@/components/ui/spinner';
 import { PageHeader } from '@/components/ui/page-header';
+import { resolveEventTemporadaId, fetchSeasonMembers, type SeasonMember } from '../../_lib/temporada';
 
 interface Costalero {
   id: string;
@@ -51,37 +52,37 @@ export default function AsistentesPage() {
           saveToCache(`event_${params.id}_data`, eventData);
         }
 
-        // 2. Fetch Costaleros & Asistencias
-        const [costalerosRes, asistenciasRes] = await Promise.all([
-          supabase
-            .from('costaleros')
-            .select('*')
-            .order('trabajadera', { ascending: true })
-            .order('apellidos', { ascending: true }),
-          supabase.from('asistencias').select('*').eq('evento_id', params.id),
-        ]);
+        // 2. Membership of the EVENT's season (a past event shows the
+        //    assignment that season had, not the current mirror) plus this
+        //    event's attendance rows.
+        const temporadaId = await resolveEventTemporadaId(eventData?.temporada_id);
+        if (temporadaId) {
+          const [allCostaleros, asistenciasRes] = await Promise.all([
+            fetchSeasonMembers(temporadaId),
+            supabase.from('asistencias').select('*').eq('evento_id', params.id),
+          ]);
 
-        const allCostaleros = costalerosRes.data || [];
-        const allAsistencias = asistenciasRes.data || [];
+          const allAsistencias = asistenciasRes.data || [];
 
-        // 3. Filter Asistentes
-        const filtered = allCostaleros
-          .map((c) => {
-            const asistencia = allAsistencias.find((a: { costalero_id: string }) => a.costalero_id === c.id);
-            return {
-              ...c,
-              estado: asistencia?.estado || null,
-              asistencia_id: asistencia?.id || undefined,
-            };
-          })
-          .filter(
-            (c) =>
-              c.estado &&
-              (c.estado === 'presente' || c.estado === 'justificada' || c.estado === 'ausente')
-          );
+          // 3. Filter Asistentes
+          const filtered = allCostaleros
+            .map((c: SeasonMember) => {
+              const asistencia = allAsistencias.find((a: { costalero_id: string }) => a.costalero_id === c.id);
+              return {
+                ...c,
+                estado: asistencia?.estado || null,
+                asistencia_id: asistencia?.id || undefined,
+              };
+            })
+            .filter(
+              (c) =>
+                c.estado &&
+                (c.estado === 'presente' || c.estado === 'justificada' || c.estado === 'ausente')
+            );
 
-        setAsistentes(filtered);
-        saveToCache(`asistentes_list_${params.id}`, filtered);
+          setAsistentes(filtered);
+          saveToCache(`asistentes_list_${params.id}`, filtered);
+        }
       } catch {
         // Error fetching assistants — using cache if available
       } finally {
