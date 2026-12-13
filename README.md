@@ -60,6 +60,11 @@ src/
 
 ### GET /api/costaleros
 
+Devuelve la **pertenencia de una temporada**: los campos de temporada (`trabajadera`, `puesto`,
+`puesto_secundario`, `puntuacion_total`, `rol`) se leen de `costalero_temporada` unida a la
+identidad de `costaleros`. `id` sigue siendo el id de identidad (`costaleros.id`), porque las
+aplicaciones consumidoras ya lo guardan como `external_id`.
+
 **Headers:**
 
 ```
@@ -76,6 +81,10 @@ responde 401: falla cerrado.
 curl -s -H "Authorization: Bearer $TOKEN" \
   https://tu-dominio.com/api/costaleros \
   -o costaleros.json
+
+# Otra temporada (por defecto se sirve la activa con `activa = true`):
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "https://tu-dominio.com/api/costaleros?temporada=<uuid>"
 ```
 
 **Response (200):**
@@ -91,14 +100,27 @@ curl -s -H "Authorization: Bearer $TOKEN" \
     "puesto": "Fijador Izq",
     "puesto_secundario": "Patero Der",
     "email": "juan@ejemplo.com",
-    "puntuacion_total": 12.5
+    "puntuacion_total": 12.5,
+    "rol": "costalero"
   }
 ]
 ```
 
 La respuesta es un array plano (sin envoltorio) y no se cachea (`Cache-Control: no-store`).
 
-**Filtro:** Solo costaleros activos (`estado: 'activo'`).
+**Filtro:** Solo miembros de la temporada pedida con `estado: 'activo'`. Los parámetros de query
+desconocidos se ignoran (por ejemplo `?select=*`).
+
+**`rol` (campo aditivo, T2/S6):** rol de staff de `cargos` (`superadmin`/`capataz`/`auxiliar`)
+cuando la persona lo tiene —vinculado por `user_id`, con fallback por email normalizado—; si no,
+el `rol` de la pertenencia de temporada. Nunca es el `puesto`.
+
+**Parámetros:**
+
+| Parámetro    | Efecto                                                                        |
+| ------------ | ----------------------------------------------------------------------------- |
+| `temporada`  | UUID de temporada a servir. Ausente = temporada activa.                        |
+| otros       | Ignorados a propósito (consumidores reales envían `?select=*`).                |
 
 **Errores:**
 
@@ -106,7 +128,7 @@ La respuesta es un array plano (sin envoltorio) y no se cachea (`Cache-Control: 
 | ------ | ------------------------------------------------------------- |
 | `401`  | Falta la cabecera, el esquema no es `Bearer`, o el token no es válido |
 | `429`  | Se superó el límite de 100 req/min por IP o 60 req/min por credencial |
-| `500`  | Falta `SUPABASE_SERVICE_ROLE_KEY`/`NEXT_PUBLIC_SUPABASE_URL`, o falló la consulta |
+| `500`  | Falta `SUPABASE_SERVICE_ROLE_KEY`/`NEXT_PUBLIC_SUPABASE_URL`, falló la consulta, o no hay temporada activa (sin `?temporada`) |
 
 Un error de configuración o de base de datos **nunca** devuelve `200` con `[]`: ese era
 el defecto que hacía parecer exitosa una lectura bloqueada por RLS.

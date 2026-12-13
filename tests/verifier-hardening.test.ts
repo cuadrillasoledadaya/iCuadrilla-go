@@ -3,11 +3,12 @@
  *
  * Regression probes from independent verification (S2/S3/S4/S5, T1):
  * fail-closed auth, hash-only credentials, env-only multi-consumer lifecycle,
- * baseline-identical response contract, and middleware scope.
+ * the season-scoped response contract, and middleware scope.
  *
- * The baseline select string is the one the endpoint used at commit 2d296b8,
- * before this change: the response contract must stay byte-identical for
- * existing consumers.
+ * The membership select string is the contract defined in T2 (spec
+ * odd/tasks/costaleros-por-temporada.md, S6): it deliberately replaces the
+ * pre-season baseline of commit 2d296b8 — the nine contract fields keep their
+ * names and order in the response, and `rol` is appended as an additive field.
  */
 import { createClient } from '@supabase/supabase-js';
 import { GET } from '@/app/api/costaleros/route';
@@ -20,8 +21,12 @@ const createClientMock = createClient as unknown as jest.Mock;
 const sha256 = (v: string) =>
   require('crypto').createHash('sha256').update(v, 'utf8').digest('hex');
 
-const BASELINE_SELECT =
-  'id, nombre, apellidos, apodo, trabajadera, puesto, puesto_secundario, email, puntuacion_total';
+// Contrato T2: pertenencia de la temporada + identidad embebida. `user_id`
+// alimenta el join en memoria con `cargos`; ningún campo embebido sale del
+// orden del contrato en la respuesta.
+const MEMBERSHIP_SELECT =
+  'trabajadera, puesto, puesto_secundario, puntuacion_total, rol, costaleros(id, nombre, apellidos, apodo, email, user_id)';
+const CARGOS_SELECT = 'user_id, email, cargo';
 
 let ipCounter = 0;
 const req = (auth?: string, ip?: string) =>
@@ -32,6 +37,52 @@ const req = (auth?: string, ip?: string) =>
     },
   });
 
+interface QueryResult {
+  data: unknown;
+  error: { message: string } | null;
+}
+
+type FakeBuilder = {
+  select: jest.Mock;
+  eq: jest.Mock;
+  maybeSingle: jest.Mock;
+};
+
+/** Builder PostgREST simulado: select/eq encadenan; el builder es awaitable. */
+function makeBuilder(result: QueryResult): FakeBuilder {
+  const builder: Record<string, unknown> = {};
+  const self = () => builder;
+  builder.select = jest.fn(self);
+  builder.eq = jest.fn(self);
+  builder.maybeSingle = jest.fn(async () => result);
+  builder.then = (
+    onFulfilled: (r: QueryResult) => unknown,
+    onRejected?: (e: unknown) => unknown,
+  ) => Promise.resolve(result).then(onFulfilled, onRejected);
+  return builder as unknown as FakeBuilder;
+}
+
+/** Mock de `from(table)` por tabla, con resultados configurables. */
+function mockTables({
+  temporadas = { data: { id: 't-activa' }, error: null },
+  costalero_temporada = { data: [{ id: 1 }], error: null },
+  cargos = { data: [], error: null },
+}: Record<string, QueryResult> = {}) {
+  const builders: Record<string, FakeBuilder> = {
+    temporadas: makeBuilder(temporadas),
+    costalero_temporada: makeBuilder(costalero_temporada),
+    cargos: makeBuilder(cargos),
+  };
+  const from = jest.fn((table: string) => {
+    if (!builders[table]) throw new Error(`tabla no esperada en la consulta: ${table}`);
+    return builders[table];
+  });
+  createClientMock.mockReturnValue({ from });
+  return builders;
+}
+
+let builders: Record<string, FakeBuilder>;
+
 beforeEach(() => {
   ipCounter = 0;
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'sk-test';
@@ -39,9 +90,7 @@ beforeEach(() => {
   process.env.API_SECRET_KEY = 'legacy-secret';
   delete process.env.API_CLIENTS;
   createClientMock.mockReset();
-  createClientMock.mockReturnValue({
-    from: () => ({ select: () => ({ eq: async () => ({ data: [{ id: 1 }], error: null }) }) }),
-  });
+  builders = mockTables();
 });
 
 describe('S2 fail-closed', () => {
@@ -89,39 +138,87 @@ describe('S3 multi-consumer via environment only', () => {
   });
 });
 
-describe('S4 contract against baseline 2d296b8', () => {
-  it('selects exactly the baseline field list, in order', async () => {
+describe('S4 season-scoped contract (T2 replaces the 2d296b8 baseline)', () => {
+  it('selects the membership fields plus embedded identity, and the cargos link', async () => {
     process.env.API_CLIENTS = `a=${sha256('ta')}`;
-    const selectMock = jest.fn((_fields: string) => ({
-      eq: async () => ({ data: [{ id: 1 }], error: null }),
-    }));
-    createClientMock.mockReturnValue({ from: () => ({ select: selectMock }) });
 
     const res = await GET(req('Bearer ta'));
 
     expect(res.status).toBe(200);
-    expect(selectMock.mock.calls[0][0]).toBe(BASELINE_SELECT);
-    await expect(res.json()).resolves.toEqual([{ id: 1 }]);
+    expect(builders['costalero_temporada'].select.mock.calls[0][0]).toBe(MEMBERSHIP_SELECT);
+    // `cargos` se consulta aparte: no hay FK cargos→costaleros que PostgREST
+    // pueda embeber, así que el rol de staff se resuelve en memoria.
+    expect(builders['cargos'].select.mock.calls[0][0]).toBe(CARGOS_SELECT);
+    // El mock devuelve una fila sin `costaleros` embebido: la ruta la ignora.
+    await expect(res.json()).resolves.toEqual([]);
+  });
+
+  it('maps membership + identity into the contract fields, rol appended', async () => {
+    process.env.API_CLIENTS = `a=${sha256('ta')}`;
+    mockTables({
+      costalero_temporada: {
+        data: [
+          {
+            trabajadera: 3,
+            puesto: 'Fijador Izq',
+            puesto_secundario: 'Patero Der',
+            puntuacion_total: 12.5,
+            rol: 'costalero',
+            costaleros: {
+              id: 'c-1',
+              nombre: 'Juan',
+              apellidos: 'Pérez',
+              apodo: 'El Rubio',
+              email: 'juan@ejemplo.com',
+              user_id: null,
+            },
+          },
+        ],
+        error: null,
+      },
+    });
+
+    const res = await GET(req('Bearer ta'));
+
+    await expect(res.json()).resolves.toEqual([
+      {
+        id: 'c-1',
+        nombre: 'Juan',
+        apellidos: 'Pérez',
+        apodo: 'El Rubio',
+        trabajadera: 3,
+        puesto: 'Fijador Izq',
+        puesto_secundario: 'Patero Der',
+        email: 'juan@ejemplo.com',
+        puntuacion_total: 12.5,
+        rol: 'costalero',
+      },
+    ]);
   });
 
   it('filters by estado=activo only', async () => {
     process.env.API_CLIENTS = `a=${sha256('ta')}`;
-    const eqMock = jest.fn(async () => ({ data: [], error: null }));
-    createClientMock.mockReturnValue({ from: () => ({ select: () => ({ eq: eqMock }) }) });
 
     await GET(req('Bearer ta'));
 
-    expect(eqMock).toHaveBeenCalledWith('estado', 'activo');
+    expect(builders['costalero_temporada'].eq).toHaveBeenCalledWith('estado', 'activo');
+  });
+
+  it('filters by the resolved active season', async () => {
+    process.env.API_CLIENTS = `a=${sha256('ta')}`;
+
+    await GET(req('Bearer ta'));
+
+    expect(builders['temporadas'].eq).toHaveBeenCalledWith('activa', true);
+    expect(builders['costalero_temporada'].eq).toHaveBeenCalledWith('temporada_id', 't-activa');
   });
 });
 
 describe('S5 no silent empty 200', () => {
   it('a database error resolves to an explicit 500 carrying the message', async () => {
     process.env.API_CLIENTS = `a=${sha256('ta')}`;
-    createClientMock.mockReturnValue({
-      from: () => ({
-        select: () => ({ eq: async () => ({ data: null, error: { message: 'boom' } }) }),
-      }),
+    mockTables({
+      costalero_temporada: { data: null, error: { message: 'boom' } },
     });
 
     const res = await GET(req('Bearer ta'));
