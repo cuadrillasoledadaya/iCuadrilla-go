@@ -1,0 +1,85 @@
+# Costaleros por temporada — separar identidad de pertenencia
+
+Rama `feat/costaleros-por-temporada`. `costaleros` es hoy una tabla global: trabajadera,
+puesto, rol y estado son un único valor por persona, así que cambiar cualquier cosa reescribe
+el pasado y la puntuación de la temporada anterior se destruye. Se separa identidad de
+pertenencia y se migra en dos fases para que la app siga funcionando entre una y otra.
+
+## Specs
+
+- **S1** — "los costaleros de la temporada 2025 no tienen por que ser los mismos que los de la
+  temporada 2026": cada temporada tiene su propia lista de pertenencia.
+- **S2** — "incluso sus roles tampoco podrian ser los mismo ... puede ... desplaze tanto de rol
+  como trabajadera": `trabajadera`, `puesto`, `puesto_secundario`, `suplemento`, `altura`,
+  `ano_ingreso`, `estado`, `rol` y `puntuacion_total` son por temporada.
+- **S3** — "al crear una temporada nueva se toma como base la del año anterior pero deben ser
+  bases de datos totalmente independientes": crear temporada clona la pertenencia anterior y
+  el resultado no queda atado a ella.
+- **S4** — "las puntuaciones deben entre temporadas arrancar siempre en limpio ya que esa
+  puntuacion se va rellenando con la asistencia a los eventos": al clonar, `puntuacion_total`
+  nace en 0; se acumula con la asistencia dentro de la temporada.
+- **S5** — Nada del histórico se destruye al cambiar de temporada: no hay resets destructivos.
+- **S6** — La API expone el rol real de la temporada, no el `puesto` (hoy iRelevos mapea
+  `e.rol ?? e.role ?? e.posicion ?? e.puesto` y cae en `puesto` porque `rol` no se exporta).
+
+## Diseño
+
+```
+costaleros (identidad, 1 fila por persona)
+  id, user_id (único), nombre, apellidos, apodo, email, telefono, created_at
+
+costalero_temporada (pertenencia, 1 fila por persona y temporada)
+  id, costalero_id → costaleros.id, temporada_id → temporadas.id,
+  trabajadera, puesto, puesto_secundario, suplemento, altura, ano_ingreso,
+  estado, rol, puntuacion_total, created_at, updated_at
+  UNIQUE (costalero_id, temporada_id)
+```
+
+Migración en **dos fases** para no romper la app:
+
+- **Fase 1 (expandir)**: crear `costalero_temporada`, backfill desde las columnas actuales,
+  RLS. Las columnas viejas de `costaleros` **se mantienen**: la app sigue igual.
+- **Fase 2 (contratar)**: una vez que todo el código lee de la tabla nueva, se eliminan de
+  `costaleros` las columnas por temporada. Requiere que el código esté desplegado.
+
+## Tasks
+
+| ID | Specs | Alcance | Commit |
+| --- | --- | --- | --- |
+| T1 | S1, S2, S5 | Migración fase 1: tabla nueva, backfill, índices y RLS | pendiente |
+| T2 | S6 | `/api/costaleros` expone `rol` de la pertenencia de la temporada | pendiente |
+| T3 | S1, S2 | Lecturas: `useCuadrilla`, `cuadrilla`, `useUserRole`, `middleware` | pendiente |
+| T4 | S2 | Escrituras: `cuadrilla/[id]`, `editar`, `baja`, `nuevo` | pendiente |
+| T5 | S4 | Puntuación desde `costalero_temporada.puntuacion_total` | pendiente |
+| T6 | S3, S4 | Clonado de temporada: copia pertenencia con puntuación en 0 | pendiente |
+| T7 | S1 | Eventos, iguala, relevos y asistencias leen la pertenencia | pendiente |
+| T8 | S5 | Migración fase 2: quitar columnas viejas de `costaleros` | pendiente (post-deploy) |
+
+## Log
+
+### L1 — pedido del humano (verbatim)
+
+> los costaleros osea la lista de costaleros de por ejemplo en este caso que tenemos ya 2 temporadas los costaleros de la temporada 2025 no tienen por que ser los mismos que los de la temporada 2026 incluso sus roles tampoco podrian ser los mismo es algo que peuede variar entre temporadas por la sencilla razaon que puede dejar de pertenecer a la cuadrilla por que venga alguine mas alto de lo desplaze tanto de rol como trabajadera si que al crear una tempoara nueva se toma como base la del año anterior pero deben ser bases de datos totalmente independientes sino habra graves fallos analiza la estructura ahora y sino es asi cambia la estructura de los costaleros ya creo que en este proyecto todo va ligado a su propia temporada incluso los eventos que se creen todo es invidualizado por temporadas
+
+### L2 — decisión de puntuaciones (verbatim)
+
+> las puntuaciones deben entre temporadas arrancar siempre en  limpio ya que esa puntuacion se va rellenando con la asistencia a los eventos
+
+### L3 — estructura relevada (evidencia)
+
+```
+temporadas            filas=2    temporada_id: no
+costaleros            filas=47   temporada_id: no     ← el problema
+cargos                filas=4    temporada_id: no
+eventos               filas=6    temporada_id: SI     (2 de 2025, 4 de 2026)
+asistencias           filas=250  temporada_id: SI pero 100% NULL
+perfil_trabajaderas   filas=14   temporada_id: SI
+repertorios           filas=4    temporada_id: SI
+```
+
+`costaleros.rol` está congelado por `20260819_backfill_and_split_costaleros.sql:156-158`:
+`CHECK (rol = 'costalero')`. El rol real de staff vive en `cargos.cargo`.
+
+Respaldo previo a cualquier cambio: 330 filas en `/tmp/icuadrilla-backup-20261213-112458`
+(`temporadas`, `costaleros`, `cargos`, `eventos`, `asistencias`, `perfil_trabajaderas`,
+`repertorios`, `relevos`, `notificaciones`).
