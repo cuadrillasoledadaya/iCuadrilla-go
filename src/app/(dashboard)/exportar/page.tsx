@@ -61,15 +61,52 @@ export default function ExportarDatos() {
         setTemporadaActiva(temporadas.nombre);
       }
 
-      // Fetch costaleros (excluding staff roles)
-      const { data: costalerosData } = await supabase
-        .from('costaleros')
-        .select('*')
-        .order('trabajadera')
-        .order('apellidos');
+      // Roster of the ACTIVE season: identity from `costaleros` joined to
+      // the season's `costalero_temporada` rows. trabajadera, puesto, altura
+      // and suplemento are per-season fields and no longer exist on
+      // `costaleros`. Every membership row is listed (activo and baja
+      // alike), matching the legacy full-table listing. With no active
+      // season there is no per-season data to export: the roster degrades
+      // to an empty list instead of crashing.
+      interface RosterJoinRow {
+        trabajadera: number | null;
+        puesto: string | null;
+        altura: number | string | null;
+        suplemento: number | string | null;
+        costaleros: {
+          id: string;
+          nombre: string;
+          apellidos: string;
+          qr_code: string | null;
+        } | null;
+      }
 
-      if (costalerosData) {
-        setCostaleros(costalerosData);
+      let costalerosData: Costalero[] | null = null;
+      if (temporadas?.id) {
+        const { data: roster } = await supabase
+          .from('costalero_temporada')
+          .select(
+            'trabajadera, puesto, altura, suplemento, costaleros(id, nombre, apellidos, qr_code)'
+          )
+          .eq('temporada_id', temporadas.id)
+          .order('trabajadera', { ascending: true })
+          .order('apellidos', { ascending: true, foreignTable: 'costaleros' });
+
+        if (roster) {
+          costalerosData = (roster as unknown as RosterJoinRow[])
+            .filter((row) => row.costaleros !== null)
+            .map((row) => ({
+              id: row.costaleros!.id,
+              nombre: row.costaleros!.nombre,
+              apellidos: row.costaleros!.apellidos,
+              trabajadera: row.trabajadera ?? 0,
+              puesto: row.puesto ?? '',
+              altura: row.altura != null ? Number(row.altura) : null,
+              suplemento: row.suplemento != null ? Number(row.suplemento) : null,
+              qr_code: row.costaleros!.qr_code ?? '',
+            }));
+          setCostaleros(costalerosData);
+        }
       }
 
       // Fetch eventos ONLY for active season

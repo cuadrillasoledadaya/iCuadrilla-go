@@ -43,9 +43,10 @@ export default function FichaCostalero() {
 
   useEffect(() => {
     const fetchCostalero = async () => {
-      // Identity row (costaleros). The legacy per-season columns are still
-      // present until phase 2 and are kept in sync by the TODO(phase2) mirrors
-      // below, so they double as the fallback when no membership row exists.
+      // Identity row (costaleros). Per-season fields come from the ACTIVE
+      // season's membership row below; when there is no active season or no
+      // membership row, the per-season values are simply absent and the
+      // screen degrades to the identity-only fields instead of crashing.
       const { data: persona } = await supabase
         .from('costaleros')
         .select('*')

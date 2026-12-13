@@ -249,6 +249,18 @@ export default function DashboardPage() {
 
       if (!isWithinRange) return;
 
+      // ano_ingreso is a per-season field (costalero_temporada): resolve the
+      // ACTIVE season. With none configured the anniversary widget degrades
+      // to sending no notifications instead of crashing (the legacy
+      // `costaleros` columns it used to read no longer exist).
+      const { data: temporadaActiva } = await supabase
+        .from('temporadas')
+        .select('id')
+        .eq('activa', true)
+        .limit(1)
+        .maybeSingle();
+      if (!temporadaActiva) return;
+
       const currentYear = now.getFullYear();
 
       // Define anniversaries to check: { years: 25, offset: 24 }, { years: 50, offset: 49 }
@@ -257,17 +269,28 @@ export default function DashboardPage() {
         { years: 50, offset: 49 },
       ];
 
+      interface AnniversaryJoinRow {
+        costaleros: { id: string; nombre: string; apellidos: string } | null;
+      }
+
       for (const ann of anniversaries) {
         // Formula: ano_ingreso + offset = currentYear
         const targetYear = currentYear - ann.offset;
 
-        // Find costaleros celebrating this anniversary
-        const { data: jubilaryCostaleros } = await supabase
-          .from('costaleros')
-          .select('id, nombre, apellidos, ano_ingreso')
+        // Find costaleros celebrating this anniversary: membership of the
+        // active season (ano_ingreso lives there since the season split)
+        // joined to the identity row for the name shown in the notification.
+        const { data: anniversaryRows } = await supabase
+          .from('costalero_temporada')
+          .select('costaleros(id, nombre, apellidos)')
+          .eq('temporada_id', temporadaActiva.id)
           .eq('ano_ingreso', targetYear);
 
-        if (!jubilaryCostaleros || jubilaryCostaleros.length === 0) continue;
+        const jubilaryCostaleros = ((anniversaryRows as unknown as AnniversaryJoinRow[]) ?? [])
+          .map((row) => row.costaleros)
+          .filter((c): c is { id: string; nombre: string; apellidos: string } => c !== null);
+
+        if (jubilaryCostaleros.length === 0) continue;
 
         // For each costalero, check/create notification
         for (const costalero of jubilaryCostaleros) {

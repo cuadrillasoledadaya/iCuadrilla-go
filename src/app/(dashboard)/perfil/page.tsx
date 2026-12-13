@@ -38,6 +38,11 @@ export default function PerfilPage() {
     setLoading(true);
     setError(null);
     try {
+      // Identity always comes from `costaleros`; the per-season fields shown
+      // here (trabajadera, puesto, puesto_secundario, altura) come from the
+      // ACTIVE season's membership row. With no active season (or no
+      // membership row) they are absent and the UI degrades to its existing
+      // empty states ('-', 'Sin asignar') instead of crashing.
       const { data, error: fetchError } = await supabase
         .from('costaleros')
         .select('*')
@@ -45,7 +50,27 @@ export default function PerfilPage() {
         .single();
 
       if (fetchError) throw fetchError;
-      if (data) setProfile(data);
+      if (data) {
+        const { data: temporadaActiva } = await supabase
+          .from('temporadas')
+          .select('id')
+          .eq('activa', true)
+          .limit(1)
+          .maybeSingle();
+
+        let pertenencia: Record<string, unknown> | null = null;
+        if (temporadaActiva) {
+          const { data: membership } = await supabase
+            .from('costalero_temporada')
+            .select('trabajadera, puesto, puesto_secundario, altura')
+            .eq('costalero_id', data.id)
+            .eq('temporada_id', temporadaActiva.id)
+            .maybeSingle();
+          pertenencia = membership;
+        }
+
+        setProfile({ ...data, ...(pertenencia ?? {}) });
+      }
     } catch (err) {
       console.error('Error fetching profile:', err);
       setError('No se pudo cargar tu perfil');

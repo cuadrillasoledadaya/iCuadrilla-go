@@ -70,16 +70,6 @@ export default function BajaCostalero() {
 
       if (pertenenciaError) throw pertenenciaError;
 
-      // TODO(phase2): mirror estado onto `costaleros` so the screens not yet
-      // migrated (eventos, puntuación, iguala) keep showing coherent data.
-      // Remove together with the legacy columns.
-      const { error: updateError } = await supabase
-        .from('costaleros')
-        .update({ estado: 'baja' })
-        .eq('id', params.id);
-
-      if (updateError) throw updateError;
-
       toast.success('Baja tramitada correctamente.');
       router.push('/cuadrilla');
       router.refresh();

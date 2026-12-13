@@ -60,10 +60,12 @@ export default function AltaCostalero() {
 
     try {
       // 1. Obtener temporada activa. Sin temporada activa el alta NO se
-      // bloquea: se inserta solo la identidad (campo por temporada en la fila
-      // legacy de `costaleros`, TODO(phase2) abajo) y se omite tanto la fila
-      // de `costalero_temporada` como el movimiento de alta, que necesitan un
-      // temporada_id. La pantalla muestra el modal de éxito igual que hoy.
+      // bloquea: se inserta solo la identidad y se omite tanto la fila de
+      // `costalero_temporada` como el movimiento de alta, que necesitan un
+      // temporada_id (los campos por temporada del formulario no tienen
+      // dónde guardarse). La pantalla muestra el modal de éxito igual que
+      // hoy. Costo aceptado (L5): ese alta no aparecerá en el listado por
+      // temporada hasta que exista una temporada activa.
       const { data: temporadaActiva } = await supabase
         .from('temporadas')
         .select('id')
@@ -80,22 +82,20 @@ export default function AltaCostalero() {
         ano_ingreso: values.ano_ingreso ? parseInt(values.ano_ingreso) : null,
       };
 
-      // 2. TODO(phase2): identity insert + mirror of the per-season fields
-      // onto `costaleros`. The identity columns (nombre/apellidos/apodo/email/
-      // telefono/qr_code) stay for good; the per-season ones in this payload
-      // are only the mirror that keeps the screens not yet migrated (eventos,
-      // puntuación, iguala) coherent while membership is the real source.
+      // 2. Identity insert: `costaleros` only ever holds identity fields
+      // (nombre/apellidos/apodo/email/telefono/qr_code). The per-season
+      // values of the form live exclusively on the `costalero_temporada`
+      // row created in step 3; they are NEVER written to `costaleros`.
       const { data: newCostalero, error: costError } = await supabase
         .from('costaleros')
         .insert([
           {
-            ...values,
-            ...seasonFields,
+            nombre: values.nombre,
+            apellidos: values.apellidos,
             apodo: values.apodo || null,
-            qr_code: qrCode,
             email: values.email ? values.email.toLowerCase() : null,
             telefono: values.telefono || null,
-            estado: 'activo',
+            qr_code: qrCode,
           },
         ])
         .select()

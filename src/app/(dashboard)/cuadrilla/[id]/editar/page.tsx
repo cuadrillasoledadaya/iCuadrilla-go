@@ -79,9 +79,9 @@ export default function EditarCostalero() {
     const fetchCostalero = async () => {
       // Identity fields (nombre/apellidos/apodo/email/telefono) always come
       // from `costaleros`; per-season fields come from `costalero_temporada`
-      // of the ACTIVE season. The legacy per-season columns are still present
-      // until phase 2 and are kept in sync by the TODO(phase2) mirrors below,
-      // so they double as the fallback when no membership row exists.
+      // of the ACTIVE season. When no membership row exists the per-season
+      // form fields simply open empty and are filled in by saving this
+      // screen (the upsert below creates the row).
       const { data: persona } = await supabase
         .from('costaleros')
         .select('*')
@@ -158,8 +158,12 @@ export default function EditarCostalero() {
         updated_at: new Date().toISOString(),
       };
 
+      // Per-season values live ONLY on the ACTIVE season's membership row.
+      // With no active season configured there is nowhere to store them
+      // (the legacy per-season columns are gone from `costaleros`), so the
+      // save degrades to identity-only — the same accepted trade-off as the
+      // alta screen — instead of crashing.
       if (temporadaActiva) {
-        // Per-season fields belong to the ACTIVE season's membership row.
         // Upsert: the backfill created one row per member per season, but an
         // alta made before this code shipped may still lack it.
         const { error: pertenenciaError } = await supabase
@@ -178,26 +182,6 @@ export default function EditarCostalero() {
           );
 
         if (pertenenciaError) throw pertenenciaError;
-
-        // TODO(phase2): mirror per-season values onto `costaleros` so the
-        // screens not yet migrated (eventos, puntuación, iguala) keep showing
-        // coherent data. Remove together with the legacy columns.
-        const { error: mirrorError } = await supabase
-          .from('costaleros')
-          .update(seasonFields)
-          .eq('id', params.id);
-
-        if (mirrorError) throw mirrorError;
-      } else {
-        // TODO(phase2): no active season configured; writing the legacy
-        // columns is the only option left. Remove once membership is
-        // mandatory.
-        const { error: legacyError } = await supabase
-          .from('costaleros')
-          .update(seasonFields)
-          .eq('id', params.id);
-
-        if (legacyError) throw legacyError;
       }
 
       setMessage('¡Datos actualizados con éxito!');

@@ -38,27 +38,25 @@ export default function GestionRelevos() {
       return;
     }
 
-    // Per-season fields (trabajadera, puesto) come from `costalero_temporada`;
-    // identity comes from `costaleros`. TODO(phase2): `posicion_trabajadera`
-    // has no membership column yet, so it still lives on `costaleros` and is
-    // read through the identity embed below.
+    // Per-season fields (trabajadera, puesto, posicion_trabajadera) come
+    // from `costalero_temporada`; identity comes from `costaleros`.
     const { data } = await supabase
       .from('costalero_temporada')
-      .select('trabajadera, puesto, costaleros(id, nombre, apellidos, apodo, posicion_trabajadera)')
+      .select('trabajadera, puesto, posicion_trabajadera, costaleros(id, nombre, apellidos, apodo)')
       .eq('temporada_id', seasonId)
       .order('trabajadera', { ascending: true })
-      .order('posicion_trabajadera', { ascending: true, foreignTable: 'costaleros' });
+      .order('posicion_trabajadera', { ascending: true });
 
     if (data) {
       interface RelevosJoinRow {
         trabajadera: number | null;
         puesto: string | null;
+        posicion_trabajadera: number | null;
         costaleros: {
           id: string;
           nombre: string;
           apellidos: string;
           apodo: string | null;
-          posicion_trabajadera: number | null;
         } | null;
       }
       const rows: Costalero[] = ((data as unknown as RelevosJoinRow[]) ?? [])
@@ -70,7 +68,7 @@ export default function GestionRelevos() {
           apodo: row.costaleros!.apodo ?? undefined,
           trabajadera: row.trabajadera ?? 0,
           puesto: row.puesto ?? '',
-          posicion_trabajadera: row.costaleros!.posicion_trabajadera ?? 0,
+          posicion_trabajadera: row.posicion_trabajadera ?? 0,
         }));
       setCostaleros(rows);
     }
@@ -93,46 +91,40 @@ export default function GestionRelevos() {
 
     const now = new Date().toISOString();
 
-    // trabajadera is per-season: the swap writes the ACTIVE season's
-    // membership rows (upsert, same pattern as the cuadrilla edit: a member
-    // that somehow lacks a row gets one instead of silently losing the swap).
-    const membershipOps = temporadaId
-      ? [
-          supabase
-            .from('costalero_temporada')
-            .upsert(
-              { costalero_id: selected.id, temporada_id: temporadaId, trabajadera: c.trabajadera, updated_at: now },
-              { onConflict: 'costalero_id,temporada_id' }
-            ),
-          supabase
-            .from('costalero_temporada')
-            .upsert(
-              { costalero_id: c.id, temporada_id: temporadaId, trabajadera: selected.trabajadera, updated_at: now },
-              { onConflict: 'costalero_id,temporada_id' }
-            ),
-        ]
-      : [];
-
-    // TODO(phase2): `posicion_trabajadera` has no membership column, and the
-    // `costaleros` mirror keeps not-yet-migrated screens coherent. Remove the
-    // trabajadera mirror once the legacy columns are dropped.
-    const update1 = supabase
-      .from('costaleros')
-      .update({
-        trabajadera: c.trabajadera,
-        posicion_trabajadera: c.posicion_trabajadera,
-      })
-      .eq('id', selected.id);
-
-    const update2 = supabase
-      .from('costaleros')
-      .update({
-        trabajadera: selected.trabajadera,
-        posicion_trabajadera: selected.posicion_trabajadera,
-      })
-      .eq('id', c.id);
-
-    await Promise.all([...membershipOps, update1, update2]);
+    // trabajadera and posicion_trabajadera are per-season: the swap writes
+    // both on the ACTIVE season's membership rows (upsert, same pattern as
+    // the cuadrilla edit: a member that somehow lacks a row gets one instead
+    // of silently losing the swap). Without an active season there is
+    // nothing to write — the list is already empty in that case, so no swap
+    // can be triggered (degrades to a no-op instead of crashing).
+    if (temporadaId) {
+      await Promise.all([
+        supabase
+          .from('costalero_temporada')
+          .upsert(
+            {
+              costalero_id: selected.id,
+              temporada_id: temporadaId,
+              trabajadera: c.trabajadera,
+              posicion_trabajadera: c.posicion_trabajadera,
+              updated_at: now,
+            },
+            { onConflict: 'costalero_id,temporada_id' }
+          ),
+        supabase
+          .from('costalero_temporada')
+          .upsert(
+            {
+              costalero_id: c.id,
+              temporada_id: temporadaId,
+              trabajadera: selected.trabajadera,
+              posicion_trabajadera: selected.posicion_trabajadera,
+              updated_at: now,
+            },
+            { onConflict: 'costalero_id,temporada_id' }
+          ),
+      ]);
+    }
 
     setSelected(null);
     await fetchCostaleros();
