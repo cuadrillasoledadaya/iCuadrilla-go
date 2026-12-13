@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +9,14 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { Eye, EyeOff, Lock, Mail, AlertCircle } from 'lucide-react';
 import { loginSchema } from '@/lib/validations/auth';
+
+/**
+ * Recuerda el email del último login en ESTE dispositivo.
+ * localStorage es por navegador y por equipo: no viaja a otros dispositivos.
+ * Solo se guarda el email, nunca la contraseña, y únicamente tras un login
+ * correcto (un intento fallido no deja rastro).
+ */
+const REMEMBERED_EMAIL_KEY = 'icuadrilla_last_email';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -20,6 +28,19 @@ export default function LoginPage() {
   const [attemptCount, setAttemptCount] = useState(0);
   const [lockUntil, setLockUntil] = useState<number>(0);
   const router = useRouter();
+
+  // Se rellena en un efecto, no en el estado inicial: leer localStorage durante
+  // el render rompería la hidratación entre servidor y cliente.
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(REMEMBERED_EMAIL_KEY);
+      if (saved) {
+        setEmail((current) => current || saved);
+      }
+    } catch {
+      // localStorage puede estar bloqueado (modo privado): se ignora.
+    }
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,6 +80,14 @@ export default function LoginPage() {
         setMessage(`Credenciales incorrectas. Verifica tu email y contraseña.`);
       }
     } else {
+      // Guardar el email solo cuando el login prosperó, para precargarlo la
+      // próxima vez en este mismo dispositivo.
+      try {
+        window.localStorage.setItem(REMEMBERED_EMAIL_KEY, cleanEmail);
+      } catch {
+        // Sin localStorage el login sigue funcionando; solo no se recuerda.
+      }
+
       // Force hard reload to ensure all UI components (Navbar/Sidebar) initialize correctly
       window.location.href = '/dashboard';
     }

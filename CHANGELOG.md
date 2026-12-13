@@ -1,5 +1,12 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.7.6 (16/12/2026) - El login recuerda el email en el mismo dispositivo
+
+- **Qué hace**: tras un login correcto se guarda el email en `localStorage` (`icuadrilla_last_email`) y el formulario lo precarga la próxima vez en ese navegador. Solo el email, **nunca la contraseña**, y solo si el login prosperó: un intento fallido no deja rastro.
+- **Alcance**: es por dispositivo y por navegador, que es lo pedido. No viaja entre equipos ni se sincroniza con la cuenta.
+- **Detalles de implementación**: el precargado se hace en un `useEffect`, no en el estado inicial, para no romper la hidratación entre servidor y cliente. Todo el acceso a `localStorage` está envuelto en `try/catch`: con el almacenamiento bloqueado (modo privado) el login funciona igual, solo no recuerda.
+- `tsc` limpio, 157/157 tests.
+
 ## v1.7.5 (16/12/2026) - Fix: `refetch()` servía el cache y la interfaz no se actualizaba
 
 - **Síntoma**: en `/temporadas` se pulsaba ACTIVAR, la base cambiaba, pero la pantalla seguía mostrando la temporada anterior como activa. Parecía un delay del servidor y era el cliente.
