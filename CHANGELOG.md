@@ -1,5 +1,16 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.7.4 (16/12/2026) - Preparación de la fase 2: sin espejos hacia `costaleros`
+
+- **Contexto**: la migración a costaleros por temporada dejó una tabla `costalero_temporada` y mantuvo las columnas viejas en `costaleros` con escrituras de espejo, para que la app siguiera funcionando durante la transición. Esta versión elimina esas escrituras, que es la condición para poder dropear las columnas.
+- **Espejos eliminados** (`TODO(phase2)`): `cuadrilla/[id]/editar`, `cuadrilla/[id]/baja`, `costaleros/nuevo` y el swap de `relevos`. Ahora los campos por temporada se escriben **solo** en `costalero_temporada`; `costaleros` recibe únicamente identidad (nombre, apellidos, apodo, email, teléfono, qr_code).
+- **`/relevos`**: lee y escribe `posicion_trabajadera` desde la pertenencia (columna agregada en la fase 1.5) en vez de `costaleros`.
+- **Lectores migrados**: `perfil` (trabajadera, puesto, puesto secundario, altura), `exportar` (trabajadera, puesto, altura, suplemento) y el widget de aniversario del `dashboard` (`ano_ingreso`) resuelven desde la pertenencia de la temporada activa.
+- **Degradaciones sin temporada activa**: la edición guarda solo identidad, `exportar` y el aniversario devuelven vacío, y el swap de relevos no opera. Documentado en cada archivo.
+- **Verificación estructural**: cero `TODO(phase2)` en `src/`, ninguna consulta a `costaleros` nombra una columna por temporada, y las únicas escrituras a `costaleros` son de identidad.
+- **Siguiente paso**: el `DROP` de las nueve columnas en `costaleros`, recién con esta versión desplegada y probada.
+- `tsc` limpio, 157/157 tests.
+
 ## v1.7.3 (16/12/2026) - Fix real: el reset de puntuaciones rechazado por la base
 
 - **La v1.7.2 no alcanzaba.** El manejo de errores del cliente sirvió para destapar el mensaje real, que era otro:
