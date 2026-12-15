@@ -35,10 +35,8 @@ export interface UseCuadrillaOptions {
 
 const DEFAULT_MAX_AGE = 5 * 60 * 1000; // 5 minutes, same policy as useFetch
 
-// The active season rarely changes; caching its id for a minute keeps the
-// cuadrilla fetch (keyed by season) cache-first without pinning the app to a
-// stale season for the full 5-minute list TTL.
-const ACTIVE_SEASON_MAX_AGE = 60 * 1000;
+// The active season id is always asked to the server (see
+// fetchActiveTemporadaId); the cache entry is only an offline fallback.
 const ACTIVE_SEASON_CACHE_KEY = buildCacheKey('temporadas', { activa: true });
 
 /** Raw join row returned by Supabase for the membership query. */
@@ -60,19 +58,25 @@ interface MembershipRow {
  * cache-first. Returns null when the lookup fails or no season is active.
  */
 async function fetchActiveTemporadaId(): Promise<string | null> {
-  const cached = getFromCache<{ id: string }[]>(ACTIVE_SEASON_CACHE_KEY, ACTIVE_SEASON_MAX_AGE);
-  if (cached && cached.length > 0) return cached[0].id;
+  // Siempre se pregunta al servidor: si el cache de 60 s se sirviera primero,
+  // al activar una temporada nueva la lista seguiría mostrando el censo de la
+  // anterior hasta que expirara. El cache queda solo como respaldo sin red.
+  try {
+    const { data, error } = await supabase
+      .from('temporadas')
+      .select('id')
+      .eq('activa', true)
+      .limit(1);
 
-  const { data, error } = await supabase
-    .from('temporadas')
-    .select('id')
-    .eq('activa', true)
-    .limit(1);
+    if (error) throw error;
+    if (!data || data.length === 0) return null;
 
-  if (error || !data || data.length === 0) return null;
-
-  saveToCache(ACTIVE_SEASON_CACHE_KEY, data);
-  return data[0].id;
+    saveToCache(ACTIVE_SEASON_CACHE_KEY, data);
+    return data[0].id;
+  } catch {
+    const cached = getFromCache<{ id: string }[]>(ACTIVE_SEASON_CACHE_KEY);
+    return cached && cached.length > 0 ? cached[0].id : null;
+  }
 }
 
 /**
@@ -113,15 +117,19 @@ export function useCuadrilla(options: UseCuadrillaOptions = {}) {
         estado: 'activo',
       });
 
-      // 1. Cache-first (within maxAge)
+      // 1. Pintar de inmediato lo que haya en cache, pero SIN cortar: antes se
+      //    devolvía acá y la lista quedaba con la foto anterior hasta 5 minutos.
+      //    Después de editar o dar de alta, al volver a /cuadrilla la pantalla
+      //    seguía mostrando los datos viejos.
       const cached = getFromCache<Costalero[]>(cacheKey, DEFAULT_MAX_AGE);
       if (cached) {
         setCostaleros(cached);
         setError(null);
-        return;
+        setLoading(false);
       }
 
-      // 2. Membership of the active season joined to identity
+      // 2. Membership de la temporada activa unida a identidad. Siempre se
+      //    revalida contra la red para reflejar los cambios recientes.
       const { data, error: fetchError } = await supabase
         .from('costalero_temporada')
         .select(

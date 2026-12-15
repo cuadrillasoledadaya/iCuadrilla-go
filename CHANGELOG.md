@@ -1,5 +1,13 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.8.1 (15/12/2026) - Fix: editar o dar de alta un costalero no se veía en la lista
+
+- **Síntoma**: tras editar un costalero o crear uno nuevo, volver a `/cuadrilla` mostraba la lista anterior. Los datos sí llegaban a la base (verificado: la edición y el alta `prueba1` estaban grabadas).
+- **Causa**: `useCuadrilla` tiene su propio cache-first (no usa `useFetch`). Si encontraba el payload en `localStorage` dentro de su ventana de 5 minutos, lo servía **y devolvía sin ir a la red**. Como la pantalla de editar/alta navega de vuelta a `/cuadrilla` sin invalidar nada, la lista se repintaba con la foto vieja.
+- **Fix (stale-while-revalidate)**: el cache se sigue usando para pintar de inmediato, pero ya no corta la carga: siempre se revalida contra la red y, si responde, se reemplaza la lista y se reescribe el cache. Si no hay red, se queda con lo cacheado como antes.
+- **Extra**: el id de la temporada activa se cacheaba 60 segundos; ahora también se pregunta siempre al servidor (el cache queda solo de respaldo), así activar una temporada nueva se refleja en la lista al instante y no en un minuto.
+- `tsc` limpio, 157/157 tests.
+
 ## v1.8.0 (15/12/2026) - Cierre de la migración: `costaleros` queda como identidad
 
 - **Fase 2** (`supabase/migrations/20261215_drop_legacy_costalero_columns.sql`): se eliminan de `costaleros` las nueve columnas que ya viven en `costalero_temporada`: `trabajadera`, `puesto`, `puesto_secundario`, `suplemento`, `altura`, `ano_ingreso`, `estado`, `rol` y `puntuacion_total`. La tabla global queda solo con identidad.
