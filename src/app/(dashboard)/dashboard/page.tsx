@@ -14,16 +14,18 @@ import { Spinner } from '@/components/ui/spinner';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionHeader } from '@/components/ui/section-header';
-
-interface Stats {
-  totalCostaleros: number;
-  eventosPendientes: number;
-  asistencias: {
-    total: number;
-    presentes: number;
-    porcentaje: number;
-  };
-}
+import {
+  EMPTY_STATS,
+  buildAsistenciaStats,
+  buildCuadrillaStats,
+  buildEventoAsistencia,
+  isCachedStats,
+  type AsistenciaStats,
+  type CuadrillaStats,
+  type EventoAsistenciaStats,
+  type EventoRef,
+  type Stats,
+} from './stats';
 
 interface Evento {
   id: string;
@@ -54,11 +56,7 @@ export default function DashboardPage() {
     costaleroId,
   } = useUserRole();
   const [userName, setUserName] = useState('Usuario');
-  const [stats, setStats] = useState<Stats>({
-    totalCostaleros: 0,
-    eventosPendientes: 0,
-    asistencias: { total: 0, presentes: 0, porcentaje: 0 },
-  });
+  const [stats, setStats] = useState<Stats>(EMPTY_STATS);
   const [proximosEventos, setProximosEventos] = useState<Evento[]>([]);
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -100,13 +98,17 @@ export default function DashboardPage() {
     const fetchDashboardData = async () => {
       try {
         // Cargar de caché primero
-        const cachedStats = getFromCache<Stats>('dashboard_stats');
+        const cachedStatsRaw = getFromCache<Stats>('dashboard_stats');
         const cachedProximos = getFromCache<Evento[]>('dashboard_eventos');
         const cachedAvisos = getFromCache<Aviso[]>('dashboard_avisos');
         const cachedSeason = getFromCache<string>('active_season');
         const cachedUser = getFromCache<string>('user_name');
 
-        if (cachedStats) setStats(cachedStats);
+        // Only adopt a cache entry matching the current shape; entries written
+        // before the stats redesign (legacy totalCostaleros / scalar
+        // asistencias) are ignored until the fresh fetch replaces them.
+        if (cachedStatsRaw && isCachedStats(cachedStatsRaw)) setStats(cachedStatsRaw);
+        const cachedStats = isCachedStats(cachedStatsRaw) ? cachedStatsRaw : null;
         if (cachedProximos) setProximosEventos(cachedProximos);
         if (cachedAvisos) setAvisos(cachedAvisos);
         if (cachedSeason) setActiveSeasonName(cachedSeason);
@@ -128,14 +130,19 @@ export default function DashboardPage() {
           // Error fetching user from auth — non-critical
         }
 
-        // 0. Obtener temporada activa
+        // 0. Obtener temporada activa (id + nombre): todas las estadísticas
+        // se calculan sobre ella. Sin temporada activa no se consulta nada y
+        // las tarjetas quedan en ceros (degradación elegante).
+        let seasonId: string | null = null;
         try {
           const { data: activeSeason } = await supabase
             .from('temporadas')
-            .select('nombre')
+            .select('id, nombre')
             .eq('activa', true)
-            .single();
+            .limit(1)
+            .maybeSingle();
           if (activeSeason) {
+            seasonId = activeSeason.id;
             setActiveSeasonName(activeSeason.nombre);
             saveToCache('active_season', activeSeason.nombre);
           }
@@ -143,15 +150,10 @@ export default function DashboardPage() {
           // Error fetching active season — non-critical
         }
 
-        // 1. Obtener cuadrilla
-        const { count: total } = await supabase
-          .from('costaleros')
-          .select('*', { count: 'exact', head: true });
-
-        // 2. Check for anniversary
+        // 1. Check for anniversary
         await checkAnniversaryNotifications();
 
-        // 3. Parallel Fetch
+        // 2. Parallel Fetch
         const now = new Date().toISOString();
 
         const notifPromises = [];
@@ -193,34 +195,50 @@ export default function DashboardPage() {
         const resolvedNotifCount = notifResults.reduce((acc, res) => acc + (res.count || 0), 0);
         setUnreadCount(resolvedNotifCount);
 
-        // Estadísticas
-        const { data: ultimoEvento } = await supabase
-          .from('eventos')
-          .select('*')
-          .eq('estado', 'finalizado')
-          .order('fecha_inicio', { ascending: false })
-          .limit(1)
-          .single();
-        let asistenciaStats = { total: total || 35, presentes: 0, porcentaje: 0 };
-        if (ultimoEvento) {
-          const eventDate = new Date(ultimoEvento.fecha_inicio).toISOString().split('T')[0];
-          const { data: asistencias } = await supabase
-            .from('asistencias')
-            .select('estado')
-            .eq('fecha', eventDate);
-          const presentes = asistencias?.filter((a) => a.estado === 'presente').length || 0;
-          const totalAsistencias = asistencias?.length || total || 1;
-          asistenciaStats = {
-            total: total || 35,
-            presentes,
-            porcentaje: Math.round((presentes / totalAsistencias) * 100),
-          };
+        // Estadísticas de la temporada activa: asistencia desglosada por
+        // evento (solo eventos con al menos una fila de asistencia) y
+        // membership desde costalero_temporada (las columnas legacy de
+        // `costaleros` ya no existen).
+        let asistenciaStats: AsistenciaStats = buildAsistenciaStats([]);
+        let cuadrillaStats: CuadrillaStats = buildCuadrillaStats([]);
+        if (seasonId) {
+          const [eventosRes, miembrosRes] = await Promise.all([
+            supabase
+              .from('eventos')
+              .select('id, titulo, fecha_inicio')
+              .eq('temporada_id', seasonId)
+              .order('fecha_inicio', { ascending: true }),
+            supabase
+              .from('costalero_temporada')
+              .select('estado')
+              .eq('temporada_id', seasonId),
+          ]);
+
+          const seasonEvents = (eventosRes.data || []) as EventoRef[];
+          // Una consulta acotada por evento (mismo patrón que /exportar):
+          // evita el límite de filas de Supabase al crecer la temporada.
+          const attendanceResults = await Promise.all(
+            seasonEvents.map((e) =>
+              supabase
+                .from('asistencias')
+                .select('estado')
+                .eq('evento_id', e.id)
+            )
+          );
+          const porEvento = attendanceResults
+            .map((res, i) => buildEventoAsistencia(seasonEvents[i], res.data || []))
+            .filter((block): block is EventoAsistenciaStats => block !== null);
+
+          asistenciaStats = buildAsistenciaStats(porEvento);
+          cuadrillaStats = buildCuadrillaStats(
+            (miembrosRes.data || []) as { estado: string | null }[]
+          );
         }
 
-        const newStats = {
-          totalCostaleros: total || 0,
+        const newStats: Stats = {
           eventosPendientes: pendientesCount,
           asistencias: asistenciaStats,
+          cuadrilla: cuadrillaStats,
         };
         setStats(newStats);
         setProximosEventos(eventosProximos);
@@ -533,9 +551,9 @@ export default function DashboardPage() {
         <SectionHeader title="Estadísticas" />
         <div className="grid grid-cols-2 gap-4">
           {/* Eventos Card */}
-          <div className="bg-amber-50/50 p-7 rounded-[40px] border border-amber-100 shadow-sm flex flex-col items-center justify-center text-center space-y-4">
-            <div className="p-3 rounded-2xl bg-white shadow-sm text-amber-600">
-              <Calendar size={28} />
+          <div className="aspect-square bg-amber-50/50 p-4 rounded-[28px] border border-amber-100 shadow-sm flex flex-col items-center justify-center text-center space-y-3">
+            <div className="p-2.5 rounded-2xl bg-white shadow-sm text-amber-600">
+              <Calendar size={24} />
             </div>
             <div className="space-y-1">
               <p className="text-4xl font-black text-neutral-900">{stats.eventosPendientes}</p>
@@ -548,44 +566,123 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Asistido Card */}
-          <div className="bg-emerald-50/50 p-7 rounded-[40px] border border-emerald-100 shadow-sm flex flex-col items-center justify-center text-center space-y-4">
-            <div className="p-3 rounded-2xl bg-white shadow-sm text-emerald-600">
-              <CheckCircle2 size={28} />
+          {/* Cuadrilla Card */}
+          <div className="aspect-square bg-primary/5 p-4 rounded-[28px] border border-primary/10 shadow-sm flex flex-col items-center justify-center text-center space-y-3">
+            <div className="p-2.5 rounded-2xl bg-white shadow-sm text-primary">
+              <Users size={24} />
             </div>
             <div className="space-y-1">
-              <div className="flex items-baseline justify-center gap-1">
-                <p className="text-4xl font-black text-neutral-900">
-                  {stats.asistencias.presentes}
-                </p>
-                <p className="text-xl font-bold text-neutral-400">/{stats.asistencias.total}</p>
-              </div>
+              <p className="text-4xl font-black text-neutral-900">{stats.cuadrilla.total}</p>
               <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
-                Asistencia
+                Cuadrilla
               </p>
-              <p className="text-[10px] text-emerald-700 font-black">
-                {stats.asistencias.porcentaje}% Media
-              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-1 rounded-xl bg-white/80 border border-emerald-100 text-[9px] font-black text-emerald-700 uppercase tracking-tighter">
+                {stats.cuadrilla.altas} Altas
+              </span>
+              <span className="px-2 py-1 rounded-xl bg-white/80 border border-red-100 text-[9px] font-black text-red-600 uppercase tracking-tighter">
+                {stats.cuadrilla.bajas} Bajas
+              </span>
             </div>
           </div>
 
-          {/* Cuadrilla Card */}
-          <div className="col-span-2 bg-primary/5 p-7 rounded-[40px] border border-primary/10 shadow-sm flex flex-col items-center justify-center text-center space-y-4">
-            <div className="p-3 rounded-2xl bg-white shadow-sm text-primary">
-              <Users size={28} />
+          {/* Asistencia Card: bloque general + un bloque por evento.
+              La grilla interior crece sola a medida que la temporada
+              acumula eventos con asistencia. */}
+          <div className="col-span-2 bg-emerald-50/50 p-4 rounded-[28px] border border-emerald-100 shadow-sm space-y-3">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-2xl bg-white shadow-sm text-emerald-600">
+                <CheckCircle2 size={20} />
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
+                  Asistencia
+                </p>
+                <p className="text-[9px] text-emerald-700 font-black uppercase tracking-tighter">
+                  Por evento
+                </p>
+              </div>
             </div>
-            <div className="space-y-1">
-              <p className="text-4xl font-black text-neutral-900">{stats.totalCostaleros}</p>
-              <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
-                Miembros en Cuadrilla
-              </p>
-              <p className="text-[9px] text-primary font-black uppercase tracking-widest">
-                Gestión Activa
-              </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <AttendanceBlock
+                label="General"
+                porcentaje={stats.asistencias.porcentaje}
+                presentes={stats.asistencias.presentes}
+                registrados={stats.asistencias.registrados}
+                highlight
+              />
+              {stats.asistencias.porEvento.map((evento) => (
+                <AttendanceBlock
+                  key={evento.eventoId}
+                  label={formatDateShort(evento.fechaInicio)}
+                  title={evento.titulo}
+                  porcentaje={evento.porcentaje}
+                  presentes={evento.presentes}
+                  registrados={evento.registrados}
+                />
+              ))}
             </div>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Bloque cuadrado de la tarjeta de asistencia: % grande + presentes/registrados
+ * chico (S5). Helper de módulo sin hooks/estado, según las convenciones.
+ */
+function AttendanceBlock({
+  label,
+  title,
+  porcentaje,
+  presentes,
+  registrados,
+  highlight = false,
+}: {
+  label: string;
+  title?: string;
+  porcentaje: number;
+  presentes: number;
+  registrados: number;
+  highlight?: boolean;
+}) {
+  return (
+    <div
+      title={title}
+      className={cn(
+        'aspect-square rounded-2xl border p-2 flex flex-col items-center justify-center text-center gap-0.5 shadow-sm',
+        highlight
+          ? 'bg-emerald-600 border-emerald-600 text-white'
+          : 'bg-white/70 border-emerald-100'
+      )}
+    >
+      <p
+        className={cn(
+          'text-[8px] font-black uppercase tracking-widest line-clamp-1 w-full',
+          highlight ? 'text-emerald-50' : 'text-neutral-400'
+        )}
+      >
+        {label}
+      </p>
+      <p
+        className={cn(
+          'text-2xl font-black leading-none',
+          highlight ? 'text-white' : 'text-neutral-900'
+        )}
+      >
+        {porcentaje}%
+      </p>
+      <p
+        className={cn(
+          'text-[9px] font-bold',
+          highlight ? 'text-emerald-100' : 'text-emerald-700'
+        )}
+      >
+        {presentes}/{registrados}
+      </p>
     </div>
   );
 }

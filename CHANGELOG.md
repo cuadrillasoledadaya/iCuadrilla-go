@@ -1,5 +1,14 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.8.2 (15/12/2026) - Rediseño de ESTADÍSTICAS en el dashboard
+
+- **Tarjetas más chicas y cuadradas** en grilla responsive: EVENTOS (como estaba), ASISTENCIA y CUADRILLA.
+- **Asistencia desglosada**: bloque GENERAL con la media de los porcentajes de cada evento, y un bloque por evento con asistencia registrada. La grilla crece sola cuando hay más eventos; los eventos sin asistencia no aparecen. Cada bloque muestra % grande + presentes/registrados chico.
+- **Cuadrilla de la temporada activa**: altas (`estado = 'activo'`), bajas (`'baja'`) y total, leídos de `costalero_temporada`.
+- **Cálculo extraído** a `dashboard/stats.ts` con 15 tests propios; `page.tsx` queda con el render. Se ignora una entrada de cache con la forma antigua en vez de romper el render.
+- **Números reales verificados** (2026): 40 / 53 / 55 / 62 % por evento, general 53 %, cuadrilla 38 altas · 10 bajas · 48 total.
+- `tsc` limpio, 172/172 tests.
+
 ## v1.8.1 (15/12/2026) - Fix: editar o dar de alta un costalero no se veía en la lista
 
 - **Síntoma**: tras editar un costalero o crear uno nuevo, volver a `/cuadrilla` mostraba la lista anterior. Los datos sí llegaban a la base (verificado: la edición y el alta `prueba1` estaban grabadas).
