@@ -1,5 +1,14 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.7.7 (16/12/2026) - La puntuación vive por temporada, no en una columna global
+
+- **Síntoma**: todas las filas de `costalero_temporada` estaban con `puntuacion_total = 0`, incluidas las de 2025, que ya tenía asistencias registradas. La puntuación de una temporada se perdía al activar la siguiente.
+- **Causa**: `recalculate_costalero_score` sumaba bien las asistencias de una temporada pero escribía el resultado en `costaleros.puntuacion_total`, una única columna global, y `reset_scores_on_season_change` la ponía en cero cada vez que se activaba una temporada. Ninguna de las dos tocaba `costalero_temporada`.
+- **Corrección** (`supabase/migrations/20261213_puntuacion_por_temporada.sql`): el recálculo escribe en la pertenencia de su propia temporada y se elimina el trigger destructivo. Una temporada nueva arranca en 0 porque el clonado la inserta en 0; la anterior conserva lo suyo. El reparto de puntuación no cambia: presente 1.0, justificado y justificada 0.5, resto 0.
+- **Histórico recalculado** desde las asistencias: 78 pares (persona × temporada) con asistencia, 47.5 puntos en 2025 (31 personas) y 104 en 2026 (47 personas).
+- **El `WHERE` del `UPDATE` de recálculo es deliberado**: la base rechaza un `UPDATE` sin filtro con SQLSTATE 21000.
+- **Nota**: esta migración **la corre el humano en el SQL Editor de Supabase**; subir el repo no la aplica. La columna `costaleros.puntuacion_total` queda sin uso y se elimina en la fase 2.
+
 ## v1.7.6 (16/12/2026) - El login recuerda el email en el mismo dispositivo
 
 - **Qué hace**: tras un login correcto se guarda el email en `localStorage` (`icuadrilla_last_email`) y el formulario lo precarga la próxima vez en ese navegador. Solo el email, **nunca la contraseña**, y solo si el login prosperó: un intento fallido no deja rastro.
