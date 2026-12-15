@@ -1,5 +1,10 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.8.4 (15/12/2026) - Nombre del evento en el bloque de asistencia
+
+- Cada bloque de evento muestra ahora **el nombre del evento** arriba de la fecha (dos líneas máximo, truncado con `line-clamp-2`), y la fecha debajo en pequeño. Antes el nombre solo estaba como tooltip, que en móvil no existe.
+- `tsc` limpio, 172/172 tests.
+
 ## v1.8.3 (15/12/2026) - Pulido de las tarjetas de estadísticas
 
 - **General a todo el ancho y solo arriba**: antes compartía la primera fila con el primer evento y se veía pegado a él.

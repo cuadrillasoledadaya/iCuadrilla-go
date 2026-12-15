@@ -621,7 +621,7 @@ export default function DashboardPage() {
                   <AttendanceBlock
                     key={evento.eventoId}
                     label={formatDateShort(evento.fechaInicio)}
-                    title={evento.titulo}
+                    name={evento.titulo}
                     porcentaje={evento.porcentaje}
                     presentes={evento.presentes}
                     registrados={evento.registrados}
@@ -643,15 +643,17 @@ export default function DashboardPage() {
  */
 function AttendanceBlock({
   label,
-  title,
+  name,
   porcentaje,
   presentes,
   registrados,
   highlight = false,
   className,
 }: {
+  /** Fecha corta del evento, o "General". */
   label: string;
-  title?: string;
+  /** Nombre del evento. Se muestra arriba de la fecha. */
+  name?: string;
   porcentaje: number;
   presentes: number;
   registrados: number;
@@ -662,7 +664,7 @@ function AttendanceBlock({
 }) {
   return (
     <div
-      title={title}
+      title={name ? `${name} · ${label}` : label}
       className={cn(
         'rounded-2xl border px-2 py-2.5 flex flex-col items-center justify-center text-center gap-0.5 shadow-sm',
         highlight
@@ -671,6 +673,11 @@ function AttendanceBlock({
         className
       )}
     >
+      {name && (
+        <p className="text-[9px] font-black uppercase tracking-tight leading-tight line-clamp-2 w-full text-neutral-700">
+          {name}
+        </p>
+      )}
       <p
         className={cn(
           'text-[8px] font-black uppercase tracking-widest line-clamp-1 w-full',
