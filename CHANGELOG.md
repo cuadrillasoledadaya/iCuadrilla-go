@@ -1,5 +1,12 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.8.3 (15/12/2026) - Pulido de las tarjetas de estadísticas
+
+- **General a todo el ancho y solo arriba**: antes compartía la primera fila con el primer evento y se veía pegado a él.
+- **Eventos en filas que se estiran solas**: se acomodan de a dos en pantallas chicas y de a tres en anchas; si en la última fila sobra uno, `grow` lo estira hasta llenar el ancho disponible, quedando del tamaño del general. Si sobra dos, se reparten la fila.
+- **Más chico en general** para cuidar el scroll: tarjetas con menos padding, íconos de 20, números `text-3xl` y bloques de asistencia sin `aspect-square` (alto compacto en vez de cuadrado grande).
+- `tsc` limpio, 172/172 tests.
+
 ## v1.8.2 (15/12/2026) - Rediseño de ESTADÍSTICAS en el dashboard
 
 - **Tarjetas más chicas y cuadradas** en grilla responsive: EVENTOS (como estaba), ASISTENCIA y CUADRILLA.

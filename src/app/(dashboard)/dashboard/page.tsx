@@ -549,14 +549,14 @@ export default function DashboardPage() {
       {/* Estadísticas */}
       <div className="space-y-4">
         <SectionHeader title="Estadísticas" />
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-3">
           {/* Eventos Card */}
-          <div className="aspect-square bg-amber-50/50 p-4 rounded-[28px] border border-amber-100 shadow-sm flex flex-col items-center justify-center text-center space-y-3">
-            <div className="p-2.5 rounded-2xl bg-white shadow-sm text-amber-600">
-              <Calendar size={24} />
+          <div className="aspect-square bg-amber-50/50 p-3 rounded-[24px] border border-amber-100 shadow-sm flex flex-col items-center justify-center text-center space-y-2">
+            <div className="p-2 rounded-2xl bg-white shadow-sm text-amber-600">
+              <Calendar size={20} />
             </div>
             <div className="space-y-1">
-              <p className="text-4xl font-black text-neutral-900">{stats.eventosPendientes}</p>
+              <p className="text-3xl font-black text-neutral-900">{stats.eventosPendientes}</p>
               <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
                 Eventos
               </p>
@@ -567,12 +567,12 @@ export default function DashboardPage() {
           </div>
 
           {/* Cuadrilla Card */}
-          <div className="aspect-square bg-primary/5 p-4 rounded-[28px] border border-primary/10 shadow-sm flex flex-col items-center justify-center text-center space-y-3">
-            <div className="p-2.5 rounded-2xl bg-white shadow-sm text-primary">
-              <Users size={24} />
+          <div className="aspect-square bg-primary/5 p-3 rounded-[24px] border border-primary/10 shadow-sm flex flex-col items-center justify-center text-center space-y-2">
+            <div className="p-2 rounded-2xl bg-white shadow-sm text-primary">
+              <Users size={20} />
             </div>
             <div className="space-y-1">
-              <p className="text-4xl font-black text-neutral-900">{stats.cuadrilla.total}</p>
+              <p className="text-3xl font-black text-neutral-900">{stats.cuadrilla.total}</p>
               <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
                 Cuadrilla
               </p>
@@ -590,12 +590,12 @@ export default function DashboardPage() {
           {/* Asistencia Card: bloque general + un bloque por evento.
               La grilla interior crece sola a medida que la temporada
               acumula eventos con asistencia. */}
-          <div className="col-span-2 bg-emerald-50/50 p-4 rounded-[28px] border border-emerald-100 shadow-sm space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-2xl bg-white shadow-sm text-emerald-600">
-                <CheckCircle2 size={20} />
+          <div className="col-span-2 bg-emerald-50/50 p-3 rounded-[24px] border border-emerald-100 shadow-sm space-y-2">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-xl bg-white shadow-sm text-emerald-600">
+                <CheckCircle2 size={16} />
               </div>
-              <div className="space-y-0.5">
+              <div className="flex items-baseline gap-2">
                 <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
                   Asistencia
                 </p>
@@ -604,25 +604,32 @@ export default function DashboardPage() {
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <AttendanceBlock
-                label="General"
-                porcentaje={stats.asistencias.porcentaje}
-                presentes={stats.asistencias.presentes}
-                registrados={stats.asistencias.registrados}
-                highlight
-              />
-              {stats.asistencias.porEvento.map((evento) => (
-                <AttendanceBlock
-                  key={evento.eventoId}
-                  label={formatDateShort(evento.fechaInicio)}
-                  title={evento.titulo}
-                  porcentaje={evento.porcentaje}
-                  presentes={evento.presentes}
-                  registrados={evento.registrados}
-                />
-              ))}
-            </div>
+            {/* General: solo, a todo el ancho de la tarjeta. */}
+            <AttendanceBlock
+              label="General"
+              porcentaje={stats.asistencias.porcentaje}
+              presentes={stats.asistencias.presentes}
+              registrados={stats.asistencias.registrados}
+              highlight
+            />
+            {/* Eventos: se acomodan solos en filas de dos (tres en pantallas
+                anchas). Si en la última fila sobra uno, `grow` lo estira hasta
+                llenar el ancho, igual de grande que el general. */}
+            {stats.asistencias.porEvento.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {stats.asistencias.porEvento.map((evento) => (
+                  <AttendanceBlock
+                    key={evento.eventoId}
+                    label={formatDateShort(evento.fechaInicio)}
+                    title={evento.titulo}
+                    porcentaje={evento.porcentaje}
+                    presentes={evento.presentes}
+                    registrados={evento.registrados}
+                    className="grow basis-[calc(50%-0.25rem)] sm:basis-[calc(33.333%-0.34rem)]"
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -641,6 +648,7 @@ function AttendanceBlock({
   presentes,
   registrados,
   highlight = false,
+  className,
 }: {
   label: string;
   title?: string;
@@ -648,15 +656,19 @@ function AttendanceBlock({
   presentes: number;
   registrados: number;
   highlight?: boolean;
+  /** Ancho/crecimiento: lo decide quien lo coloca (general a todo el ancho,
+   *  eventos en filas que se estiran para llenar la última). */
+  className?: string;
 }) {
   return (
     <div
       title={title}
       className={cn(
-        'aspect-square rounded-2xl border p-2 flex flex-col items-center justify-center text-center gap-0.5 shadow-sm',
+        'rounded-2xl border px-2 py-2.5 flex flex-col items-center justify-center text-center gap-0.5 shadow-sm',
         highlight
           ? 'bg-emerald-600 border-emerald-600 text-white'
-          : 'bg-white/70 border-emerald-100'
+          : 'bg-white/70 border-emerald-100',
+        className
       )}
     >
       <p
@@ -669,7 +681,7 @@ function AttendanceBlock({
       </p>
       <p
         className={cn(
-          'text-2xl font-black leading-none',
+          'text-xl font-black leading-none',
           highlight ? 'text-white' : 'text-neutral-900'
         )}
       >
