@@ -1,5 +1,11 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.8.5 (15/12/2026) - Tarjetas EVENTOS y CUADRILLA al tamaño de los bloques de asistencia
+
+- Las dos tarjetas eran `aspect-square` a media anchura: en el móvil cada una ocupaba casi un cuadrado completo de pantalla. Se les quitó el `aspect-square` y pasan a formato compacto horizontal (ícono a la izquierda, número y etiquetas a la derecha), a la misma escala que los bloques de asistencia.
+- Íconos de 20 → 18, números `text-3xl` → `text-2xl`, badges de altas/bajas a `text-[8px]` con wrap para que entren en media columna.
+- `tsc` limpio, 172/172 tests.
+
 ## v1.8.4 (15/12/2026) - Nombre del evento en el bloque de asistencia
 
 - Cada bloque de evento muestra ahora **el nombre del evento** arriba de la fecha (dos líneas máximo, truncado con `line-clamp-2`), y la fecha debajo en pequeño. Antes el nombre solo estaba como tooltip, que en móvil no existe.

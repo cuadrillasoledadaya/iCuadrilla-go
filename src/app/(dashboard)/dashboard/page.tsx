@@ -550,40 +550,44 @@ export default function DashboardPage() {
       <div className="space-y-4">
         <SectionHeader title="Estadísticas" />
         <div className="grid grid-cols-2 gap-3">
-          {/* Eventos Card */}
-          <div className="aspect-square bg-amber-50/50 p-3 rounded-[24px] border border-amber-100 shadow-sm flex flex-col items-center justify-center text-center space-y-2">
-            <div className="p-2 rounded-2xl bg-white shadow-sm text-amber-600">
-              <Calendar size={20} />
+          {/* Eventos Card: compacta, misma escala que los bloques de asistencia */}
+          <div className="bg-amber-50/50 p-3 rounded-2xl border border-amber-100 shadow-sm flex items-center gap-2.5">
+            <div className="p-1.5 rounded-xl bg-white shadow-sm text-amber-600 shrink-0">
+              <Calendar size={18} />
             </div>
-            <div className="space-y-1">
-              <p className="text-3xl font-black text-neutral-900">{stats.eventosPendientes}</p>
-              <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
+            <div className="min-w-0 text-left">
+              <p className="text-2xl font-black text-neutral-900 leading-none">
+                {stats.eventosPendientes}
+              </p>
+              <p className="text-[10px] font-black text-neutral-400 uppercase tracking-tight leading-tight">
                 Eventos
               </p>
-              <p className="text-[9px] text-amber-700 font-black uppercase tracking-tighter">
+              <p className="text-[8px] text-amber-700 font-black uppercase tracking-tighter leading-tight">
                 Pendientes
               </p>
             </div>
           </div>
 
-          {/* Cuadrilla Card */}
-          <div className="aspect-square bg-primary/5 p-3 rounded-[24px] border border-primary/10 shadow-sm flex flex-col items-center justify-center text-center space-y-2">
-            <div className="p-2 rounded-2xl bg-white shadow-sm text-primary">
-              <Users size={20} />
+          {/* Cuadrilla Card: compacta, misma escala que los bloques de asistencia */}
+          <div className="bg-primary/5 p-3 rounded-2xl border border-primary/10 shadow-sm flex items-center gap-2.5">
+            <div className="p-1.5 rounded-xl bg-white shadow-sm text-primary shrink-0">
+              <Users size={18} />
             </div>
-            <div className="space-y-1">
-              <p className="text-3xl font-black text-neutral-900">{stats.cuadrilla.total}</p>
-              <p className="text-[10px] font-black text-neutral-400 uppercase tracking-widest">
+            <div className="min-w-0 text-left">
+              <p className="text-2xl font-black text-neutral-900 leading-none">
+                {stats.cuadrilla.total}
+              </p>
+              <p className="text-[10px] font-black text-neutral-400 uppercase tracking-tight leading-tight">
                 Cuadrilla
               </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-1 rounded-xl bg-white/80 border border-emerald-100 text-[9px] font-black text-emerald-700 uppercase tracking-tighter">
-                {stats.cuadrilla.altas} Altas
-              </span>
-              <span className="px-2 py-1 rounded-xl bg-white/80 border border-red-100 text-[9px] font-black text-red-600 uppercase tracking-tighter">
-                {stats.cuadrilla.bajas} Bajas
-              </span>
+              <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                <span className="px-1.5 py-0.5 rounded-lg bg-white/80 border border-emerald-100 text-[8px] font-black text-emerald-700 uppercase tracking-tighter leading-none">
+                  {stats.cuadrilla.altas} Altas
+                </span>
+                <span className="px-1.5 py-0.5 rounded-lg bg-white/80 border border-red-100 text-[8px] font-black text-red-600 uppercase tracking-tighter leading-none">
+                  {stats.cuadrilla.bajas} Bajas
+                </span>
+              </div>
             </div>
           </div>
 
