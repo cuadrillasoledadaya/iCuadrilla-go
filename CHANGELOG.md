@@ -1,5 +1,13 @@
 # Historial de Cambios - iCuadrilla
 
+## v1.8.0 (15/12/2026) - Cierre de la migración: `costaleros` queda como identidad
+
+- **Fase 2** (`supabase/migrations/20261215_drop_legacy_costalero_columns.sql`): se eliminan de `costaleros` las nueve columnas que ya viven en `costalero_temporada`: `trabajadera`, `puesto`, `puesto_secundario`, `suplemento`, `altura`, `ano_ingreso`, `estado`, `rol` y `puntuacion_total`. La tabla global queda solo con identidad.
+- **Dependencia crítica resuelta en la misma migración**: `get_user_role()` leía `costaleros.rol`. Si se dropeaba la columna sin reescribirla, todas las policies de RLS que llaman a esa función habrían fallado en ejecución. Ahora prioriza `cargos` y cae a `'costalero'`, conservando el bypass de `app_settings.master_email`.
+- **Otras dependencias verificadas**: el trigger `trg_protect_roles` y la función `prevent_role_change_non_superadmin` ya habían sido eliminados por la migración del split (`20260819`); el `CHECK` de `rol` se va con la columna; `recalculate_costalero_score` y el trigger de asistencias ya escriben en `costalero_temporada`; el trigger de auto-link solo toca `user_id`.
+- **Requisito previo**: v1.7.4 desplegada (ningún código lee ni escribe esas columnas) y respaldo tomado (415 filas).
+- `tsc` limpio, 157/157 tests.
+
 ## v1.7.7 (16/12/2026) - La puntuación vive por temporada, no en una columna global
 
 - **Síntoma**: todas las filas de `costalero_temporada` estaban con `puntuacion_total = 0`, incluidas las de 2025, que ya tenía asistencias registradas. La puntuación de una temporada se perdía al activar la siguiente.
